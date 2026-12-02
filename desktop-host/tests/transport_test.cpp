@@ -150,6 +150,21 @@ TEST_CASE("the offer carries the input DataChannel", "[transport]") {
     CHECK(sdp.find("m=video") != std::string::npos);
 }
 
+// A session's TURN relay is handed to the ICE agent as a TURN-over-UDP
+// server. The address here answers nothing; the point is that the connection
+// accepts the configuration and still produces its offer.
+TEST_CASE("a peer connection starts with a TURN relay configured", "[transport]") {
+    PeerConnectionConfig config = offlineConfig();
+    config.turnServers.push_back(TurnServer{"127.0.0.1", 9, "user", "secret"});
+
+    const std::string sdp = offerFor(config);
+    INFO(sdp);
+
+    CHECK(sdp.find("m=video") != std::string::npos);
+    // The credential is for the relay, never for the peer.
+    CHECK(sdp.find("secret") == std::string::npos);
+}
+
 // --no-input, all the way down to the SDP: a channel the host would only ignore
 // is worse than no channel, because the phone would draw a live cursor that
 // does nothing.

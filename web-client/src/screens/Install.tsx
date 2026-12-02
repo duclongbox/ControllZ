@@ -28,14 +28,26 @@ export function Install() {
 
       <Section heading="Build it on the computer">
         <P>
-          macOS on Apple Silicon is the first supported platform. Windows is designed for and not
-          yet built.
+          It runs on macOS 13 or later (Apple Silicon) and on Windows 10 version 1903 or later. Both
+          builds produce the same app: a window, plus an icon in the menu bar or the notification
+          area.
+        </P>
+        <P>
+          <strong>macOS</strong>
         </P>
         <Code>{`brew install cmake ninja pkg-config openssl@3
 git clone <repo> && cd RemoteHost/desktop-host
 cmake --preset debug && cmake --build --preset debug
-./build/debug/desktop-host --help`}</Code>
+open "build/debug/Remote Host.app"`}</Code>
         <FootNote>Full Xcode is required — the ScreenCaptureKit and VideoToolbox SDKs are not in the command line tools.</FootNote>
+        <P>
+          <strong>Windows</strong> (PowerShell)
+        </P>
+        <Code>{`git clone <repo>; cd RemoteHost\\desktop-host
+cmake --preset windows-release
+cmake --build --preset windows-release
+.\\build\\windows-release\\RelWithDebInfo\\RemoteHost.exe`}</Code>
+        <FootNote>Needs the Visual Studio C++ build tools, CMake, vcpkg and Node first — the README lists the one-time setup commands.</FootNote>
       </Section>
 
       <Section heading="Permissions macOS will ask for">
@@ -51,26 +63,31 @@ cmake --preset debug && cmake --build --preset debug
             </>,
           ]}
         />
-        <P>Windows needs neither.</P>
+        <P>Windows asks for neither. It may ask once to allow the app through the firewall.</P>
       </Section>
 
-      <Section heading="Then pair, once">
+      <Section heading="Then add it to your account, once">
         <Steps
           items={[
             {
               title: 'Open the desktop app',
-              body: <>It shows a six-digit code. The code is single-use and lasts five minutes.</>,
+              body: <>It opens your browser at a RemoteHost page for adding that computer.</>,
             },
             {
-              title: 'Type it here',
-              body: <>Six digits on this phone. It submits itself on the last one.</>,
+              title: 'Sign in and confirm',
+              body: (
+                <>
+                  Use the same Google account as on this phone, then press Add. The link works once
+                  and lasts ten minutes.
+                </>
+              ),
             },
             {
               title: 'Never again',
               body: (
                 <>
-                  The pairing is stored on both ends. Later sessions reconnect with no code and no
-                  account.
+                  The computer stays on your account. It shows up on every phone signed in to it,
+                  with no code to type.
                 </>
               ),
             },

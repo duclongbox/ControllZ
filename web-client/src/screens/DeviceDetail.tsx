@@ -137,7 +137,7 @@ export function DeviceDetail() {
             navigate('/')
           }}
         >
-          This phone will forget {device.name} and need a fresh six-digit code before it can connect
+          This phone will forget {device.name} and need a fresh pairing code before it can connect
           again.
         </ConfirmDialog>
       ) : null}

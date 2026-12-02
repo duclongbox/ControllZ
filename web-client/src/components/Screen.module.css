@@ -150,9 +150,17 @@
     /* `inset: 0` set right: 0 as well; with left and width both given, the
      * over-constrained `right` is the one the browser drops. */
     left: 50%;
-    width: min(420px, 100%);
+    width: min(480px, 100%);
     transform: translateX(-50%);
-    border-left: 1px solid var(--color-border-subtle);
-    border-right: 1px solid var(--color-border-subtle);
+  }
+
+  /* Screens that have something to put beside their main column — the list
+   * of computers, for one — take a desktop-sized measure instead. Their
+   * footer keeps a button-sized width rather than spanning it. */
+  .wide {
+    width: min(1088px, 100%);
+  }
+  .wide .footer {
+    width: min(420px, 100%);
   }
 }

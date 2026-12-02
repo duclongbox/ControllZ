@@ -35,7 +35,7 @@ export function PairScan() {
       <div className={styles.scanFooter}>
         <Banner tone="warn" title="Scanning is not wired up yet">
           The desktop app does not draw a QR code yet, so there is nothing to point this at. Type
-          the six digits instead — it is the same pairing.
+          the eight-character code instead — it is the same pairing.
         </Banner>
         <Button label="Enter the code instead" full onClick={() => navigate('/pair/code')} />
       </div>

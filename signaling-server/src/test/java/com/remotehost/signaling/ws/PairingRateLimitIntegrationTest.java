@@ -60,7 +60,7 @@ class PairingRateLimitIntegrationTest {
 
             List<String> codes = new ArrayList<>();
             for (int attempt = 1; attempt <= AttemptLimiter.MAX_ATTEMPTS + 1; attempt++) {
-                phone.send("pairCodeSubmit", Map.of("code", "000000"));
+                phone.send("pairCodeSubmit", Map.of("code", "ABCD2345"));
                 codes.add((String) phone.await("error").get("code"));
             }
 
@@ -86,7 +86,7 @@ class PairingRateLimitIntegrationTest {
             String code = (String) desktop.await("pairCodeIssued").get("code");
 
             for (int attempt = 1; attempt <= AttemptLimiter.MAX_ATTEMPTS; attempt++) {
-                phone.send("pairCodeSubmit", Map.of("code", "000000"));
+                phone.send("pairCodeSubmit", Map.of("code", "ABCD2345"));
                 phone.await("error");
             }
 

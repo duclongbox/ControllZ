@@ -62,7 +62,7 @@ CLAUDE.md. Breaking one is a bug, not a style disagreement.
 | `Home` | `/` | M3 | — | resolver, not a screen: device list, else `/welcome` on a phone, `/landing` on a desktop |
 | `Welcome` | `/welcome` | M3 | — | first run only, zero pairings |
 | `PairScan` | `/pair/scan` | M3 | — | camera decode is unbuilt; the screen says so and points at `/pair/code` |
-| `PairCode` | `/pair/code` | M3 | `pairCodeSubmit` | auto-submits on 6th digit |
+| `PairCode` | `/pair/code` | M3 | `pairCodeSubmit` | 8 chars, no look-alikes, drawn `XXXX-XXXX`; auto-submits on the 8th |
 | `PairVerifying` | `/pair/code` | M3 | — | awaiting `pairedConfirmed` \| `error` |
 | `PairError` | `/pair/code` | M3 | `pairCodeSubmit` | `error` · `codeExpired` \| `codeInvalid` \| `rateLimited` |
 | `PairSuccess` | `/pair/done` | M3 | — | `pairedConfirmed`; writes the pairing to `store/devices` and names it |
@@ -96,13 +96,23 @@ CLAUDE.md. Breaking one is a bug, not a style disagreement.
 | `InstallPrompt` | any | M5 | — | `beforeinstallprompt` |
 | `RotateHint` | `/session/:id` | M5 | — | portrait + session active |
 | `HostPermissionsMac` | host · setup | M1 | — | TCC grant state, polled |
-| `HostPermissionsWin` | host · setup | M1 | — | no grants required |
+| `HostPermissionsWin` | host · setup | M1 | — | no grants required, so no screen |
+| `HostSignIn` | host · setup | accounts | `linkRequestCreate` | `linkRequestIssued`, `accountLinked` |
 | `HostReady` | host · main | M1 | `register`, `heartbeat` | `registered` |
 | `HostPairingCode` | host · pair | M3 | `pairCodeRequest` | `pairCodeIssued`, `pairedConfirmed` |
-| `HostSessionActive` | host · session | M1 | `sdpOffer`, `iceCandidate` | RTCP receiver reports |
-| `HostDevices` | host · phones | M3 | `revokePairing` | pairing list |
-| `HostSettings` | host · settings | M1 | — | local config |
+| `HostSessionActive` | host · session | M1 | `sdpOffer`, `iceCandidate` | session state from the engine |
+| `HostDevices` | host · devices | accounts | `listDevices`, `removeDevice` | `deviceList` |
+| `HostSettings` | host · settings | M1 | — | start at login, permissions, sign out |
 | `HostTray` | host · menu bar | M1 | — | live session summary |
+
+The host rows are implemented in `desktop-host/ui` (React, embedded in the
+`Remote Host` app's webview); `HostTray` is native (`src/ui/platform_*.{mm,cpp}`).
+The page talks to the host only through the bridge in `desktop-host/ui/src/bridge.ts`.
+The window is 920×600 (minimum 760×520): a sidebar — this computer and its
+status, Overview / Devices / Settings, the account — and a content pane. The
+setup screens (`HostPermissionsMac`, `HostSignIn`) have no sidebar. There is
+deliberately no preview of the screen in the window: one would need a CPU
+readback of captured frames.
 
 **M1 subset** (build only these): `Connecting`, `Main`, `ViewerIdle`,
 `ViewerStats`, `SessionEnded`, plus the four host screens tagged M1. The
@@ -251,32 +261,33 @@ emits the left-hand column of `web-client/src/styles/tokens.css`.
 :root {
   /* surface */
   --color-bg-stage: #000000;   /* behind the video, always */
-  --color-bg-base: #0B0C0E;
-  --color-bg-surface: #141619;
-  --color-bg-raised: #1C1F24;
-  --color-bg-inset: #262A31;
-  --color-bg-accent: #4C7DFF;
-  --color-bg-danger: #F5484A;
+  --color-bg-base: #0A0B0D;
+  --color-bg-surface: #101216;
+  --color-bg-raised: #171A20;
+  --color-bg-inset: #242830;
+  --color-bg-accent: #C8F53C;   /* lime: the one brand colour */
+  --color-bg-danger: #FF5D47;
 
   /* text */
-  --color-text-primary: #F2F4F7;
-  --color-text-secondary: #9AA2AD;
-  --color-text-tertiary: #737B87;
+  --color-text-primary: #F3F5F7;
+  --color-text-secondary: #A2A9B4;
+  --color-text-tertiary: #8A929E;
   --color-text-disabled: #4E555F;
-  --color-text-on-accent: #FFFFFF;
+  --color-text-on-accent: #10140A; /* dark: the accent is a light colour */
 
   /* border */
-  --color-border-subtle: #262A31;
-  --color-border-default: #363B44;
-  --color-border-strong: #4E555F;
+  --color-border-subtle: #242830;
+  --color-border-default: #323743;
+  --color-border-strong: #4A5160;
 
   /* connection status — the only semantic colour */
-  --color-status-live: #2FCC8B;
-  --color-status-connecting: #4C7DFF;
+  --color-status-live: #C8F53C;
+  --color-status-connecting: #6EA8FF;
   --color-status-degraded: #F5A524;
   --color-status-relayed: #B285F5;
   --color-status-offline: #4E555F;
-  --color-status-error: #F5484A;
+  --color-status-error: #FF5D47;
+  --color-status-sharing: #FF5D47; /* host only: this screen is being watched */
 
   /* spacing */
   --space-2xs: 2px;  --space-xs: 4px;   --space-sm: 8px;
@@ -298,8 +309,16 @@ emits the left-hand column of `web-client/src/styles/tokens.css`.
 }
 ```
 
-Type: **Inter** for interface (400/500/600), **JetBrains Mono** for stats,
-codes and device IDs. Text styles in Figma are named by role
+Type: **Space Grotesk** (`--font-display`) for headings, **Inter** for
+interface (400/500/600), **JetBrains Mono** for stats, codes and device IDs.
+The host window loads nothing from the network, so there the interface face is
+the system UI font and Space Grotesk is embedded in the page by the build.
+
+Motion has four shared meanings, defined once in `base.css` (and mirrored in
+`desktop-host/ui/src/app.css`): **rise** — content arriving; **ping** — a
+status dot that is alive right now; **flow** — dashes travelling along a line
+between two devices, in the direction the data goes; **eq** — sound is
+playing. All of it stops under `prefers-reduced-motion`. Text styles in Figma are named by role
 (`Display/L`, `Body/M`, `Label/S`, `Mono/Stat`, `Mono/Code`, …) so the
 family is a one-line change if it is ever revisited.
 

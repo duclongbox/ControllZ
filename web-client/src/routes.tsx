@@ -8,6 +8,7 @@ import { NotFound } from './screens/NotFound'
 import { PairCode } from './screens/PairCode'
 import { PairScan } from './screens/PairScan'
 import { PairSuccess } from './screens/PairSuccess'
+import { LinkDesktop } from './screens/LinkDesktop'
 import { Settings } from './screens/Settings'
 import { Viewer } from './screens/Viewer'
 import { Welcome } from './screens/Welcome'
@@ -70,6 +71,7 @@ export const routes: RouteObject[] = [
       { path: '/pair/scan', element: <PairScan /> },
       { path: '/pair/code', element: <PairCode /> },
       { path: '/pair/done', element: <PairSuccess /> },
+      { path: '/link', element: <LinkDesktop /> },
       { path: '/device/:deviceId', element: <DeviceDetail /> },
       { path: '/session/:deviceId', element: <Viewer /> },
       { path: '/settings', element: <Settings /> },

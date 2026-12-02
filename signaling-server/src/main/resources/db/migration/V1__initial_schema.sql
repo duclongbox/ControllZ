@@ -1,10 +1,6 @@
 -- Durable store for device identity and pairings.
 --
--- NOT YET ACTIVE: the server currently runs against in-memory repository adapters, so no
--- datasource is configured and Flyway does not run. This migration is committed now so the schema
--- is version-controlled from the start and the JPA adapter has a target to map to. Activating it
--- means adding spring-boot-starter-data-jpa, postgresql and flyway-core, pointing
--- spring.datasource.url at Neon, and swapping the InMemory* repositories for JPA ones.
+-- Applied by Flyway on startup. The JdbcClient adapters in repository/jdbc map to these tables.
 --
 -- Only durable data lives here. Pairing codes (5-minute TTL), presence and in-flight sessions are
 -- deliberately in-process: see PairingCodeStore, PresenceRegistry and SessionRegistry.

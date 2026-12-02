@@ -5,7 +5,13 @@
   "description": "Server -> client. Reply to `register`. The connection is authenticated as this device from here on.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["type", "deviceId", "credential", "deviceType"],
+  "required": [
+    "type",
+    "deviceId",
+    "credential",
+    "deviceType",
+    "account"
+  ],
   "properties": {
     "type": {
       "const": "registered"
@@ -21,6 +27,17 @@
     },
     "deviceType": {
       "$ref": "deviceType.schema.json"
+    },
+    "account": {
+      "oneOf": [
+        {
+          "$ref": "account.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The account this device is signed in to, or null when it is not signed in yet."
     }
   }
 }

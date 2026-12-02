@@ -14,7 +14,10 @@ import java.util.UUID;
  * <p>
  * {@code id} is a UUID rather than a short human-typeable handle on purpose: it is the value a
  * phone sends in {@code connectRequest}, and short handles would make desktops enumerable
- * (system-design.md §2.5). The 6-digit pairing code is first-pairing-only.
+ * (system-design.md §2.5). The pairing code is first-pairing-only.
+ *
+ * <p>
+ * {@code userId} is null until the device is signed in to an account.
  */
 public record Device(
         UUID id,
@@ -22,13 +25,22 @@ public record Device(
         String credentialHash,
         String displayName,
         Instant createdAt,
-        Instant lastSeenAt) {
+        Instant lastSeenAt,
+        UUID userId) {
 
     public Device withLastSeenAt(Instant seenAt) {
-        return new Device(id, deviceType, credentialHash, displayName, createdAt, seenAt);
+        return new Device(id, deviceType, credentialHash, displayName, createdAt, seenAt, userId);
     }
 
     public Device withDisplayName(String newDisplayName) {
-        return new Device(id, deviceType, credentialHash, newDisplayName, createdAt, lastSeenAt);
+        return new Device(id, deviceType, credentialHash, newDisplayName, createdAt, lastSeenAt, userId);
+    }
+
+    public Device withUserId(UUID newUserId) {
+        return new Device(id, deviceType, credentialHash, displayName, createdAt, lastSeenAt, newUserId);
+    }
+
+    public boolean isSignedIn() {
+        return userId != null;
     }
 }

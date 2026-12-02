@@ -12,7 +12,8 @@
     },
     "code": {
       "type": "string",
-      "pattern": "^[0-9]{6}$"
+      "pattern": "^[2-9A-HJKMNP-Z]{8}$",
+      "description": "Canonical form: uppercase, no separator. Clients normalise before sending; the server also accepts lowercase and an XXXX-XXXX separator."
     }
   }
 }

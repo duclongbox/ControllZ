@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://remotehost.dev/schemas/authNonceRequest.schema.json",
+  "title": "AuthNonceRequest",
+  "description": "Client -> server. Asks for a single-use nonce to pass to Google Identity Services, so the ID token that comes back can only be redeemed once, by this sign-in.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type"
+  ],
+  "properties": {
+    "type": {
+      "const": "authNonceRequest"
+    }
+  }
+}

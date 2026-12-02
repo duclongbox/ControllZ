@@ -12,7 +12,7 @@ import type { Page } from '@playwright/test'
  * What it is really guarding: for a long time this app rendered a CSS mockup of
  * a desktop, and every screen looked correct while no frame existed anywhere. */
 
-const PAIR_CODE = '123456'
+const PAIR_CODE = 'K7MQ4P2X'
 /* Real UUIDs, not readable fixtures. The server types every id as a
  * java.util.UUID, and wsClient refuses a target it can see the server could
  * never parse — so `desktop-e2e` never reached connectRequest at all, and this
@@ -21,6 +21,9 @@ const DESKTOP_ID = '550db02e-2a9c-4a39-a45e-0ecd1b0418ec'
 const PHONE_ID = 'c1f2a3b4-5d6e-4f70-8a91-b2c3d4e5f607'
 const SESSION_ID = '9e8d7c6b-5a49-4382-9170-6f5e4d3c2b1a'
 const PAIRING_ID = '3b7a1e42-8c05-4d19-9f63-2a0e8d5c7b41'
+/* Signed in from the first message, so `/` is the device list rather than
+ * the sign-in screen — Google is not something an end-to-end run can drive. */
+const ACCOUNT = { userId: '7c0e5b1a-2f4d-4e8b-9a61-3d5c7e9f1b20', displayName: 'E2E', email: null }
 
 declare global {
   interface Window {
@@ -126,11 +129,28 @@ async function stubSignalling(page: Page, desktop: Awaited<ReturnType<typeof cre
             deviceId: PHONE_ID,
             credential: 'secret',
             deviceType: 'phone',
+            account: ACCOUNT,
           })
           break
 
         case 'authenticate':
-          reply({ type: 'authenticated', deviceId: PHONE_ID, deviceType: 'phone' })
+          reply({ type: 'authenticated', deviceId: PHONE_ID, deviceType: 'phone', account: ACCOUNT })
+          break
+
+        case 'listDevices':
+          reply({
+            type: 'deviceList',
+            devices: [
+              {
+                deviceId: DESKTOP_ID,
+                deviceType: 'desktop',
+                displayName: 'Studio Mac',
+                online: true,
+                lastSeenAt: null,
+                thisDevice: false,
+              },
+            ],
+          })
           break
 
         case 'pairCodeSubmit':
@@ -274,7 +294,7 @@ test('refuses a wrong pairing code instead of navigating', async ({ page, contex
   await stubSignalling(page, desktop)
 
   await page.goto('/pair/code')
-  await page.keyboard.type('000000', { delay: 50 })
+  await page.keyboard.type('ABCD2345', { delay: 50 })
 
   await expect(page.getByText('That code did not work')).toBeVisible()
   await expect(page).toHaveURL(/\/pair\/code$/)

@@ -1,6 +1,6 @@
 /* Reset + document-level defaults. Everything visual comes from tokens.css. */
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap');
 
 *,
 *::before,
@@ -41,6 +41,12 @@ h2,
 h3,
 p {
   margin: 0;
+}
+
+h1,
+h2 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
 }
 
 button {
@@ -90,6 +96,56 @@ ul {
 .mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/* ---- shared motion (docs/ui-spec.md §6) ----
+ * rise: content arriving. ping: a status dot that is alive. flow: data moving
+ * along a line between two devices. eq: sound is playing. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+@keyframes ping {
+  from {
+    transform: scale(1);
+    opacity: 0.65;
+  }
+  to {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+@keyframes flow {
+  to {
+    background-position-x: 24px;
+  }
+}
+
+@keyframes eq {
+  0%,
+  100% {
+    transform: scaleY(0.25);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.rise {
+  animation: rise var(--duration-enter) var(--ease-out) both;
+}
+
+/* A dashed line whose dashes travel; colour comes from `color`, direction
+ * from `animation-direction`. */
+.flow {
+  display: block;
+  height: 2px;
+  background-image: repeating-linear-gradient(90deg, currentColor 0 8px, transparent 8px 24px);
+  animation: flow 700ms linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

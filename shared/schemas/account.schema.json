@@ -1,0 +1,29 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://remotehost.dev/schemas/account.schema.json",
+  "title": "Account",
+  "description": "The account a device is signed in to. Shared by `registered`, `authenticated`, `signedIn` and `accountLinked`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "userId",
+    "displayName",
+    "email"
+  ],
+  "properties": {
+    "userId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "displayName": {
+      "type": "string"
+    },
+    "email": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "From the identity provider, for display only. Never used to look an account up."
+    }
+  }
+}

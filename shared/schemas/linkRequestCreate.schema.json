@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://remotehost.dev/schemas/linkRequestCreate.schema.json",
+  "title": "LinkRequestCreate",
+  "description": "Client -> server. A desktop that is not signed in asks for a link request, then opens `<web-client>/link?req=<token>` in the system browser where the user signs in and approves it. Replaces any request the desktop already had outstanding.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type"
+  ],
+  "properties": {
+    "type": {
+      "const": "linkRequestCreate"
+    }
+  }
+}

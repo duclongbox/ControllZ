@@ -1,25 +1,19 @@
 package com.remotehost.signaling.repository.memory;
 
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.springframework.stereotype.Repository;
-
 import com.remotehost.signaling.domain.Device;
 import com.remotehost.signaling.repository.DeviceRepository;
 
 /**
- * In-memory device store.
- *
- * <p>
- * This is the durable store's stand-in until Neon Postgres is provisioned; the schema it will
- * become is already committed as a Flyway migration. Devices do not survive a restart here, which
- * is fine for development and wrong for production — swapping in the JPA adapter is the only change
- * needed, since nothing above this class knows the difference.
+ * In-memory device store for fast service-level unit tests. The application itself always runs on
+ * the Postgres adapter ({@code repository/jdbc}); this is not a bean.
  */
-@Repository
 public class InMemoryDeviceRepository implements DeviceRepository {
 
     private final Map<UUID, Device> devices = new ConcurrentHashMap<>();
@@ -33,6 +27,19 @@ public class InMemoryDeviceRepository implements DeviceRepository {
     @Override
     public Optional<Device> findById(UUID id) {
         return Optional.ofNullable(devices.get(id));
+    }
+
+    @Override
+    public List<Device> findByUserId(UUID userId) {
+        return devices.values().stream()
+                .filter(d -> userId.equals(d.userId()))
+                .sorted(Comparator.comparing(Device::createdAt))
+                .toList();
+    }
+
+    @Override
+    public boolean delete(UUID id) {
+        return devices.remove(id) != null;
     }
 
     @Override

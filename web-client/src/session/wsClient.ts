@@ -1,9 +1,12 @@
 import { encodeKeyMessage, encodePointerMessage, encodeTextMessage, parseHostInfo } from '../protocol/input'
+import { forceRelayRequested, parseIceServers } from './iceServers'
 import type { KeyIntent, PointerIntent } from '../protocol/input'
-import type { RejectReason } from '../protocol/types'
+import type { Account, AccountDevice, RejectReason } from '../protocol/types'
+import { parseAccount, parseAccountDevices } from '../protocol/types'
 import type { SessionClient } from './client'
 import type { ConnectStep, QualityPriority, SessionState, SessionStats } from './types'
 import { initialSessionState } from './types'
+import { normalisePairCode } from '../lib/pairCode'
 
 /* The real session client: one WebSocket to the signalling server, one
  * RTCPeerConnection to the desktop.
@@ -44,10 +47,48 @@ export interface PairedDevice {
   displayName: string
 }
 
-/** Adds the pairing half of the protocol, which the session seam has no place for. */
+/**
+ * Whether this browser's device is signed in. `unknown` until the first
+ * handshake answers: `registered`/`authenticated` carry the account.
+ */
+export type AccountState =
+  | { status: 'unknown' }
+  | { status: 'signedOut' }
+  | { status: 'signedIn'; account: Account }
+
+export interface LinkRequestDetails {
+  desktopDisplayName: string
+  expiresAt: string
+}
+
+/** A refusal from the server, carrying its machine-readable `error` code. */
+export class SignalingError extends Error {
+  readonly code: string
+  constructor(code: string, message: string) {
+    super(message)
+    this.code = code
+  }
+}
+
+/** Adds the pairing and account halves of the protocol, which the session seam has no place for. */
 export interface WsSessionClient extends SessionClient {
-  /** Redeems a six-digit code from the desktop. Resolves with the paired desktop. */
+  /** Redeems a pairing code from the desktop (any case, dash optional). Resolves with the paired desktop. */
   pairWithCode(code: string): Promise<PairedDevice>
+
+  getAccount(): AccountState
+  subscribeAccount(listener: () => void): () => void
+  /** Connects if needed, so `getAccount()` stops being `unknown`. */
+  loadAccount(): Promise<AccountState>
+  /** A single-use nonce for Google Identity Services, bound to this device. */
+  requestSignInNonce(): Promise<string>
+  /** Redeems a Google ID token whose nonce came from requestSignInNonce(). */
+  signInWithGoogle(idToken: string): Promise<Account>
+  listAccountDevices(): Promise<AccountDevice[]>
+  /** Removes a device from the account. Removing this one is signing out. */
+  removeDevice(deviceId: string): Promise<void>
+  lookupLinkRequest(token: string): Promise<LinkRequestDetails>
+  /** Adds the desktop behind a link request to this account. */
+  approveLinkRequest(token: string): Promise<PairedDevice>
 }
 
 /**
@@ -109,6 +150,11 @@ export function getPhoneDeviceId(): string | null {
   return readStorage(DEVICE_ID_KEY)
 }
 
+function accountStateOf(value: unknown): AccountState {
+  const parsed = parseAccount(value)
+  return parsed ? { status: 'signedIn', account: parsed } : { status: 'signedOut' }
+}
+
 function steps(activeIndex: number): ConnectStep[] {
   return LADDER.map((step, i) => ({
     ...step,
@@ -144,8 +190,10 @@ interface Waiter {
  * of the extra entries is a couple of duplicate reflexive candidates.
  *
  * None of this rescues a network that blocks UDP outright, or a pair where
- * either side sits behind a symmetric NAT — those need a TURN relay, which is
- * still outstanding (see docs/system-design.md §2.2).
+ * either side sits behind a symmetric NAT — those need a TURN relay. When the
+ * signalling server has one configured, `sessionStarted.iceServers` carries
+ * it and replaces this list for that session (see ./iceServers.ts and
+ * docs/system-design.md §2.2).
  */
 const DEFAULT_STUN_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.cloudflare.com:3478' },
@@ -155,7 +203,9 @@ const DEFAULT_STUN_SERVERS: RTCIceServer[] = [
 
 export function createWsClient(options: WsClientOptions = {}): WsSessionClient {
   const url = options.url ?? defaultUrl()
-  const iceServers = options.iceServers ?? DEFAULT_STUN_SERVERS
+  const fallbackIceServers = options.iceServers ?? DEFAULT_STUN_SERVERS
+  /** This session's servers: the relay list it was started with, if any. */
+  let iceServers = fallbackIceServers
 
   let state: SessionState = initialSessionState()
   const listeners = new Set<(s: SessionState) => void>()
@@ -196,6 +246,36 @@ export function createWsClient(options: WsClientOptions = {}): WsSessionClient {
   let disposed = false
 
   const waiters = new Set<Waiter>()
+
+  let account: AccountState = { status: 'unknown' }
+  const accountListeners = new Set<() => void>()
+
+  function setAccount(next: AccountState) {
+    account = next
+    for (const listener of accountListeners) listener()
+  }
+
+  /** The device's identity is gone server-side; the next connect registers afresh. */
+  function forgetIdentity() {
+    writeStorage(DEVICE_ID_KEY, '')
+    writeStorage(CREDENTIAL_KEY, '')
+  }
+
+  /** Sends a request and resolves with the reply of type `replyType`, or rejects with the server's `error`. */
+  async function request(
+    message: Record<string, unknown>,
+    replyType: string,
+  ): Promise<Record<string, unknown>> {
+    await ensureConnected()
+    const reply = expect((m) => m.type === replyType)
+    const refused = expect((m) => m.type === 'error')
+    send(message)
+    const answer = await Promise.race([reply, refused])
+    if (answer.type === 'error') {
+      throw new SignalingError(String(answer.code ?? ''), String(answer.message ?? 'request refused'))
+    }
+    return answer
+  }
 
   function emit() {
     for (const listener of listeners) listener(state)
@@ -283,16 +363,18 @@ export function createWsClient(options: WsClientOptions = {}): WsSessionClient {
         if (message.type === 'registered') {
           writeStorage(DEVICE_ID_KEY, String(message.deviceId))
           writeStorage(CREDENTIAL_KEY, String(message.credential))
+          setAccount(accountStateOf(message.account))
           clearTimeout(timer)
           resolve()
         } else if (message.type === 'authenticated') {
+          setAccount(accountStateOf(message.account))
           clearTimeout(timer)
           resolve()
         } else if (message.type === 'error' && message.code === 'invalidCredential') {
-          // The server forgot this device (or it was revoked). Re-register
-          // rather than leaving the app permanently unable to connect.
-          writeStorage(DEVICE_ID_KEY, '')
-          writeStorage(CREDENTIAL_KEY, '')
+          // The server forgot this device (removed from its account, or the
+          // database was reset). Re-register rather than leaving the app
+          // permanently unable to connect.
+          forgetIdentity()
           clearTimeout(timer)
           reject(new Error('this phone is no longer enrolled — pair again'))
         }
@@ -327,6 +409,8 @@ export function createWsClient(options: WsClientOptions = {}): WsSessionClient {
     switch (message.type) {
       case 'sessionStarted':
         sessionId = String(message.sessionId)
+        // Issued per session, so a list from an earlier one is never reused.
+        iceServers = parseIceServers(message.iceServers) ?? fallbackIceServers
         patch({ phase: 'negotiating', steps: steps(2) })
         void openPeerConnection()
         break
@@ -353,6 +437,19 @@ export function createWsClient(options: WsClientOptions = {}): WsSessionClient {
         patch({ phase: 'ended' })
         break
 
+      case 'signedIn':
+        setAccount(accountStateOf(message.account))
+        break
+
+      case 'deviceRemoved':
+        // This device was removed — signed out here, or from another device in
+        // the account. Its credential is dead; the server closes the socket next.
+        if (String(message.deviceId) === readStorage(DEVICE_ID_KEY)) {
+          forgetIdentity()
+          setAccount({ status: 'signedOut' })
+        }
+        break
+
       default:
         break
     }
@@ -366,7 +463,11 @@ export function createWsClient(options: WsClientOptions = {}): WsSessionClient {
 
   async function openPeerConnection() {
     teardownPeer()
-    const connection = new RTCPeerConnection({ iceServers })
+    const relayOnly = forceRelayRequested()
+    if (relayOnly) console.warn('[ice] forceRelay is on: this session uses the relay only')
+    const connection = new RTCPeerConnection(
+      relayOnly ? { iceServers, iceTransportPolicy: 'relay' } : { iceServers },
+    )
     pc = connection
 
     // A STUN/TURN server we cannot reach fails silently otherwise: gathering
@@ -645,7 +746,7 @@ export function createWsClient(options: WsClientOptions = {}): WsSessionClient {
       await ensureConnected()
       const confirmed = expect((m) => m.type === 'pairedConfirmed')
       const refused = expect((m) => m.type === 'error')
-      send({ type: 'pairCodeSubmit', code })
+      send({ type: 'pairCodeSubmit', code: normalisePairCode(code) })
 
       const message = await Promise.race([confirmed, refused])
       if (message.type === 'error') {
@@ -654,6 +755,67 @@ export function createWsClient(options: WsClientOptions = {}): WsSessionClient {
       return {
         deviceId: String(message.peerDeviceId),
         displayName: String(message.peerDisplayName ?? 'Desktop'),
+      }
+    },
+
+    getAccount() {
+      return account
+    },
+
+    subscribeAccount(listener) {
+      accountListeners.add(listener)
+      return () => accountListeners.delete(listener)
+    },
+
+    async loadAccount() {
+      await ensureConnected()
+      return account
+    },
+
+    async requestSignInNonce() {
+      const reply = await request({ type: 'authNonceRequest' }, 'authNonce')
+      return String(reply.nonce)
+    },
+
+    async signInWithGoogle(idToken: string) {
+      const reply = await request({ type: 'signInWithGoogle', idToken }, 'signedIn')
+      const signedIn = parseAccount(reply.account)
+      if (!signedIn) throw new SignalingError('malformedMessage', 'signedIn carried no account')
+      return signedIn
+    },
+
+    async listAccountDevices() {
+      const reply = await request({ type: 'listDevices' }, 'deviceList')
+      return parseAccountDevices(reply.devices)
+    },
+
+    async removeDevice(deviceId: string) {
+      const self = deviceId === readStorage(DEVICE_ID_KEY)
+      if (self) {
+        // The server closes this socket straight after confirming, so the
+        // reply may never be read; signing out does not depend on it.
+        await ensureConnected()
+        send({ type: 'removeDevice', deviceId })
+        forgetIdentity()
+        setAccount({ status: 'signedOut' })
+        return
+      }
+      await request({ type: 'removeDevice', deviceId }, 'deviceRemoved')
+    },
+
+    async lookupLinkRequest(token: string) {
+      const reply = await request({ type: 'linkRequestLookup', token }, 'linkRequestInfo')
+      return {
+        desktopDisplayName: String(reply.desktopDisplayName ?? 'Computer'),
+        expiresAt: String(reply.expiresAt ?? ''),
+      }
+    },
+
+    async approveLinkRequest(token: string) {
+      const reply = await request({ type: 'linkRequestApprove', token }, 'linkApproved')
+      return {
+        deviceId: String(reply.deviceId),
+        displayName: String(reply.displayName ?? 'Computer'),
       }
     },
 

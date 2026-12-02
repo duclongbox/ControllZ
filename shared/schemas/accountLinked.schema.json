@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://remotehost.dev/schemas/accountLinked.schema.json",
+  "title": "AccountLinked",
+  "description": "Server -> desktop. Someone approved this desktop's link request; it is now signed in to this account.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "account"
+  ],
+  "properties": {
+    "type": {
+      "const": "accountLinked"
+    },
+    "account": {
+      "$ref": "account.schema.json"
+    }
+  }
+}

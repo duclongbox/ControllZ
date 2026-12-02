@@ -28,6 +28,22 @@ export function Connecting({
         subtitle="Every step is named. If it stalls, you can see exactly where."
       />
 
+      {/* This device and the computer, with the line between them moving for
+        * as long as the handshake is. Decoration: the ladder below is what
+        * says where it has got to. */}
+      <div className={styles.linkRow} aria-hidden="true">
+        <span className={styles.linkNode}>
+          <Icon name="globe" size={28} />
+        </span>
+        <span className={styles.linkLines}>
+          <span className="flow" />
+          <span className={cn('flow', styles.linkBack)} />
+        </span>
+        <span className={cn(styles.linkNode, styles.linkHost)}>
+          <Icon name="monitor" size={28} />
+        </span>
+      </div>
+
       {/* A polite live region: the rungs light one after another with no
         * focus change, so without this the wait is silent to a screen reader
         * until it either succeeds or gives up. */}

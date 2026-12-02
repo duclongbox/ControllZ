@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://remotehost.dev/schemas/removeDevice.schema.json",
+  "title": "RemoveDevice",
+  "description": "Client -> server. Removes a device from the caller's account and deletes it: its credential stops working, its pairings go with it, and its live connection is closed. Removing yourself is signing out. A device outside the account gets `error` with `unknownDevice`, same as one that does not exist.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "deviceId"
+  ],
+  "properties": {
+    "type": {
+      "const": "removeDevice"
+    },
+    "deviceId": {
+      "type": "string",
+      "format": "uuid"
+    }
+  }
+}

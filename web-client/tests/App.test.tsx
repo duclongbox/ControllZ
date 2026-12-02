@@ -1,3 +1,4 @@
+import { vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RouterProvider, createMemoryRouter } from 'react-router-dom'
@@ -8,12 +9,14 @@ import { SessionProvider } from '../src/session/SessionProvider'
 import { DEVICES } from '../src/mock/devices'
 import { listDevices, rememberDevice, resetDevicesForTest } from '../src/store/devices'
 import { resetPrefsForTest } from '../src/store/prefs'
+import type { SessionClient } from '../src/session/client'
+import { ALICE, createFakeAccountClient } from './fakeAccountClient'
 
 /** The real route table, driven from memory so a test can start anywhere. */
-function renderApp(path: string) {
+function renderApp(path: string, client: SessionClient = createMockClient({ frozen: true })) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   return render(
-    <SessionProvider client={createMockClient({ frozen: true })}>
+    <SessionProvider client={client}>
       <RouterProvider router={router} />
     </SessionProvider>,
   )
@@ -33,7 +36,7 @@ describe('Devices', () => {
         <MemoryDevices />
       </SessionProvider>,
     )
-    expect(screen.getByRole('heading', { name: 'Computers' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Your computers' })).toBeInTheDocument()
     expect(screen.getByText('Studio Mac')).toBeInTheDocument()
     expect(screen.getByText('Online · same network')).toBeInTheDocument()
     expect(screen.getByText('Online · via relay')).toBeInTheDocument()
@@ -43,29 +46,64 @@ describe('Devices', () => {
     rememberDevice('dev-1', 'Studio Mac')
     renderApp('/')
     expect(screen.getByText('Studio Mac')).toBeInTheDocument()
-    expect(screen.getByText('Paired · not connected yet')).toBeInTheDocument()
+    expect(screen.getByText('Not connected yet')).toBeInTheDocument()
   })
 
-  it('offers pairing instead of an empty list when nothing is paired', () => {
+  it('explains how to add a computer instead of an empty list', () => {
     render(
       <SessionProvider client={createMockClient({ frozen: true })}>
         <MemoryDevices empty />
       </SessionProvider>,
     )
     expect(screen.getByText('No computers yet')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Pair a computer' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add a computer' })).toBeInTheDocument()
+    // Codes still work, for a computer on someone else's account.
+    expect(screen.getByRole('button', { name: 'Have a pairing code?' })).toBeInTheDocument()
   })
 })
 
 describe('routing', () => {
-  it('sends a phone with no pairings to the first-run screen', async () => {
-    renderApp('/')
-    // `/` is not a screen of its own: with nothing paired there is no list to
-    // show, so it resolves to onboarding.
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Pair a computer' })).toBeInTheDocument(),
-    )
-    expect(screen.getByText(/Pair once with a computer/)).toBeInTheDocument()
+  it('sends a signed-out phone to the sign-in screen', async () => {
+    renderApp('/', createFakeAccountClient({ status: 'signedOut' }))
+    // `/` is not a screen of its own: signed out there is no list to show,
+    // so it resolves to onboarding.
+    await waitFor(() => expect(screen.getByText(/Sign in, then add your computer/)).toBeInTheDocument())
+  })
+
+  it('shows the account’s computers to a signed-in phone', async () => {
+    const client = createFakeAccountClient({ status: 'signedIn', account: ALICE }, [
+      {
+        deviceId: 'desk-1',
+        deviceType: 'desktop',
+        displayName: 'Studio Mac',
+        online: true,
+        lastSeenAt: null,
+        thisDevice: false,
+      },
+      {
+        deviceId: 'phone-1',
+        deviceType: 'phone',
+        displayName: 'This phone',
+        online: true,
+        lastSeenAt: null,
+        thisDevice: true,
+      },
+    ])
+    renderApp('/', client)
+    await waitFor(() => expect(screen.getByText('Studio Mac')).toBeInTheDocument())
+    // Phones are on the account too, but they are not something to connect to.
+    expect(screen.queryByText('This phone')).not.toBeInTheDocument()
+    expect(listDevices().map((device) => device.presence)).toEqual(['online'])
+  })
+
+  it('keeps showing known computers when the server cannot be reached', async () => {
+    rememberDevice('dev-1', 'Studio Mac')
+    const client = createFakeAccountClient({ status: 'unknown' })
+    client.loadAccount = vi.fn(async () => {
+      throw new Error('offline')
+    })
+    renderApp('/', client)
+    await waitFor(() => expect(screen.getByText('Studio Mac')).toBeInTheDocument())
   })
 
   it('answers an unknown path with a 404 rather than a silent redirect', () => {
@@ -78,7 +116,7 @@ describe('routing', () => {
     const user = userEvent.setup()
     renderApp('/welcome')
     await user.click(screen.getByRole('button', { name: 'What is this?' }))
-    await waitFor(() => expect(screen.getByText(/Three steps, then never again/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Set up once. Then just open it/)).toBeInTheDocument())
   })
 
   it('offers both ways in from the landing page nav', async () => {
@@ -95,20 +133,22 @@ describe('routing', () => {
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Get started' }))
-    await user.click(screen.getByText(/Three steps, then never again/))
+    await user.click(screen.getByText(/Set up once. Then just open it/))
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
 
-    // The phone side goes to the code entry.
+    // Connecting starts at sign-in, whatever device this is.
     await user.click(screen.getByRole('button', { name: 'Get started' }))
     await user.click(screen.getByRole('menuitem', { name: /Connect to a computer/ }))
-    await waitFor(() => expect(screen.getByText('Enter the code')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'What is this?' })).toBeInTheDocument())
   })
 
   it('opens the install guide from the empty device list', async () => {
     const user = userEvent.setup()
-    renderApp('/welcome')
-    await user.click(screen.getByRole('button', { name: 'Pair a computer' }))
-    await waitFor(() => expect(screen.getByText('Enter the code')).toBeInTheDocument())
+    renderApp('/')
+    await user.click(screen.getByRole('button', { name: 'Add a computer' }))
+    await waitFor(() =>
+      expect(screen.getByText('Then add it to your account, once')).toBeInTheDocument(),
+    )
   })
 })
 

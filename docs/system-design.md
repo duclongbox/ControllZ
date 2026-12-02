@@ -13,6 +13,17 @@ Related: /docs/system-design.md (overall system design), CLAUDE.md
 
 ## 1. Pairing & Authentication Flow
 
+> **Updated 2026-11-14 — accounts.** Devices now belong to Google-signed-in
+> accounts, and a phone may connect to any desktop **in its own account** with
+> no code (`connectRequest` passes when both devices share `devices.user_id`,
+> or an active pairing exists). Phones sign in with a Google ID token carrying
+> a server-issued, single-use, device-bound nonce; desktops are added through a
+> link request (`linkRequestCreate` → the desktop opens `/link?req=…` in the
+> browser → a signed-in device approves). The pairing-code flow below still
+> works and is kept for granting access across accounts later; codes are now 8
+> characters from an alphabet without look-alikes. Message catalog:
+> `shared/README.md`; plan and rationale: `docs/plans/first-release-foundations.md`.
+
 Formalized from the "Pairing Flow" diagram.
 
 1. **Desktop** starts up and sends `register` to the Signaling Server with a
@@ -89,11 +100,34 @@ either of our training data, since browser codec support shifts over time.
 4. If direct connectivity fails, both sides fall back to relaying media
    through the TURN server address exchanged in step 2.
 
-`[OPEN QUESTION]` TURN provider not yet chosen. Options to evaluate: a
-managed pay-per-GB provider (e.g. Twilio Network Traversal, Cloudflare
-Calls, Metered) vs. self-hosted coturn on a cheap VPS. Recommendation:
-start managed — TURN bandwidth is metered/elastic cost, and self-hosting
-means provisioning for a peak load you can't yet estimate.
+**TURN relay — implemented with Cloudflare Realtime TURN.** When a session
+starts, the signaling server asks Cloudflare for a short-lived credential
+(`POST /v1/turn/keys/{id}/credentials/generate-ice-servers`, 12 h TTL) and
+puts the resulting list in `sessionStarted.iceServers`, which both peers
+receive. The TURN key's API token stays on the server; only the generated
+username and credential reach the devices, and they expire on their own.
+
+- No key configured (`TURN_KEY_ID` / `TURN_KEY_API_TOKEN` unset), or the
+  provider cannot be reached: `iceServers` is null, both peers use their
+  built-in STUN lists and the session is direct-only. Issuing a credential
+  never fails a session.
+- The browser uses the whole list, including TURN over TCP and TLS on 443,
+  which is what gets through a network that blocks UDP.
+- The desktop host uses only the TURN-over-UDP addresses: libjuice, the ICE
+  agent inside libdatachannel, has no TCP or TLS TURN. A relay allocated by
+  either peer is enough, so a phone on a restrictive network is covered. A
+  *host* on a network with no UDP at all is not; that needs a different ICE
+  backend (libnice) and is deferred.
+- Still one path (CLAUDE.md): ICE prefers host, then reflexive, then relay
+  candidates by itself. `?forceRelay=1` on the web client is a testing aid
+  that sets `iceTransportPolicy: 'relay'` for that tab.
+- The relay carries DTLS-SRTP it cannot decrypt, and it is Cloudflare's
+  server, not ours — the "backend never touches media" invariant holds.
+
+Deferred: refreshing credentials during a session that outlives the TTL
+(only matters for an ICE restart after expiry), and per-account relay
+quotas, which are needed before open sign-up because relayed traffic is the
+one usage-priced part of the system.
 
 ---
 
@@ -177,7 +211,7 @@ Redis +  Pub/Sub only becomes necessary when horizontal scaling is needed (multi
 |---|---|---|---|
 | Postgres (durable) | Neon | $0 (within free tier) | Scale-to-zero, low write volume |
 | Redis (ephemeral) | Upstash | $0 (within free tier) | Pay-per-command, no idle cost |
-| TURN relay | TBD managed provider | Usage-based, scales with concurrent relayed sessions | The one line item that grows with real usage — see §2.2 |
+| TURN relay | Cloudflare Realtime TURN | Usage-based, scales with concurrent relayed sessions | The one line item that grows with real usage — see §2.2 |
 
 Both free-tier figures were checked against current provider pricing pages
 as of mid-2026 — reverify before committing, since usage-based pricing
@@ -242,16 +276,12 @@ the same offer. Decisions locked in at implementation time:
   audio in the stats overlay, adaptive audio bitrate, measured A/V offset
   (verified by ear only in this milestone), Linux.
 
-### 2.2 TURN: managed provider (§2.2) — **agree; defer choice to M4**
-At ~100 sessions/day with a typical 10–20 % relay rate, TURN traffic is a
-few sessions/day — single-digit dollars/month at any managed provider's
-per-GB rate. Self-hosting coturn (~$5/mo VPS + ops burden + you provision
-for peaks) is strictly worse at this scale. Shortlist when M4 starts:
-Cloudflare (cheapest per-GB last checked) vs. Metered vs. Twilio — verify
-current pricing then; it shifts. Issue **short-lived HMAC credentials**
-from the signaling server (standard coturn/`turn REST API` scheme, all
-managed providers support it) — never ship static TURN credentials to the
-browser.
+### 2.2 TURN: managed provider (§2.2) — **done: Cloudflare Realtime TURN**
+Chosen and built; see §2.2 above for how credentials are issued. One
+correction to the earlier note here: Cloudflare does not use the coturn
+shared-secret (HMAC) scheme. Credentials come from an API call per session,
+made by the signaling server with the TURN key's token. The rule that
+mattered is kept — no static TURN credentials are ever shipped to a device.
 
 ### 2.3 Durable store: serverless Postgres / Neon (§4.1) — **agree**
 Boring and correct. Pairing writes happen once per device relationship;

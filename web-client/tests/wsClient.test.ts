@@ -216,14 +216,14 @@ describe('wsClient identity', () => {
 
   it('registers as a phone on a first run and keeps the credential', async () => {
     const client = createWsClient({ url: 'ws://test/ws' })
-    const pairing = client.pairWithCode('418902')
+    const pairing = client.pairWithCode('k7mq-4p2x')
 
     socket().accept()
     expect(socket().sent[0]).toMatchObject({ type: 'register', deviceType: 'phone' })
 
     socket().deliver({ type: 'registered', deviceId: PHONE_ID, credential: 'secret' })
     await vi.waitFor(() => expect(socket().types).toContain('pairCodeSubmit'))
-    expect(socket().sent[1]).toMatchObject({ type: 'pairCodeSubmit', code: '418902' })
+    expect(socket().sent[1]).toMatchObject({ type: 'pairCodeSubmit', code: 'K7MQ4P2X' })
 
     socket().deliver({
       type: 'pairedConfirmed',
@@ -257,7 +257,7 @@ describe('wsClient identity', () => {
 
   it('surfaces a refused pairing code instead of hanging', async () => {
     const client = createWsClient({ url: 'ws://test/ws' })
-    const pairing = client.pairWithCode('000000')
+    const pairing = client.pairWithCode('ABCD2345')
 
     socket().accept()
     socket().deliver({ type: 'registered', deviceId: PHONE_ID, credential: 'secret' })
@@ -329,6 +329,62 @@ describe('wsClient session', () => {
 
     expect(socket().types.filter((type) => type === 'connectRequest')).toHaveLength(1)
     client.dispose()
+  })
+
+  it('uses the relay list the session was started with, and the built-in STUN list without one', async () => {
+    const client = await connected()
+
+    socket().deliver({
+      type: 'sessionStarted',
+      sessionId: SESSION_ID,
+      peerDeviceId: DESKTOP_ID,
+      iceServers: [
+        { urls: ['stun:relay.test:3478'], username: null, credential: null },
+        {
+          urls: ['turn:relay.test:3478?transport=udp', 'turns:relay.test:443?transport=tcp'],
+          username: 'session-user',
+          credential: 'session-credential',
+        },
+      ],
+    })
+    await vi.waitFor(() => expect(FakePeerConnection.current).not.toBeNull())
+    expect(FakePeerConnection.current!.config).toEqual({
+      iceServers: [
+        { urls: ['stun:relay.test:3478'] },
+        {
+          urls: ['turn:relay.test:3478?transport=udp', 'turns:relay.test:443?transport=tcp'],
+          username: 'session-user',
+          credential: 'session-credential',
+        },
+      ],
+    })
+
+    // The next session carries no relay: nothing is kept from the last one.
+    FakePeerConnection.current = null
+    socket().deliver({
+      type: 'sessionStarted',
+      sessionId: SESSION_ID,
+      peerDeviceId: DESKTOP_ID,
+      iceServers: null,
+    })
+    await vi.waitFor(() => expect(FakePeerConnection.current).not.toBeNull())
+    const urls = FakePeerConnection.current!.config!.iceServers!.map((server) => server.urls)
+    expect(urls).toContain('stun:stun.cloudflare.com:3478')
+    expect(JSON.stringify(urls)).not.toContain('relay.test')
+    client.dispose()
+  })
+
+  it('uses the relay only when forceRelay was asked for', async () => {
+    sessionStorage.setItem('remotehost.forceRelay', '1')
+    try {
+      const client = await connected()
+      socket().deliver({ type: 'sessionStarted', sessionId: SESSION_ID, peerDeviceId: DESKTOP_ID })
+      await vi.waitFor(() => expect(FakePeerConnection.current).not.toBeNull())
+      expect(FakePeerConnection.current!.config!.iceTransportPolicy).toBe('relay')
+      client.dispose()
+    } finally {
+      sessionStorage.removeItem('remotehost.forceRelay')
+    }
   })
 
   it('answers the desktop offer and renders the track it receives', async () => {
@@ -807,6 +863,157 @@ describe('wsClient input channel', () => {
 
     expect(() => client.sendPointer(click(0.5, 0.5)[0])).not.toThrow()
     expect(channel.sent).toHaveLength(0)
+    client.dispose()
+  })
+})
+
+describe('wsClient account', () => {
+  beforeEach(install)
+
+  const ACCOUNT = { userId: 'u-1', displayName: 'Alice', email: 'alice@example.com' }
+
+  it('learns from the handshake whether this device is signed in', async () => {
+    localStorage.setItem('remotehost.deviceId', PHONE_ID)
+    localStorage.setItem('remotehost.credential', 'secret')
+    const client = createWsClient({ url: 'ws://test/ws' })
+    expect(client.getAccount()).toEqual({ status: 'unknown' })
+
+    const loaded = client.loadAccount()
+    socket().accept()
+    socket().deliver({ type: 'authenticated', deviceId: PHONE_ID, deviceType: 'phone', account: ACCOUNT })
+
+    await expect(loaded).resolves.toEqual({ status: 'signedIn', account: ACCOUNT })
+    client.dispose()
+  })
+
+  it('a fresh registration is signed out', async () => {
+    const client = createWsClient({ url: 'ws://test/ws' })
+    const loaded = client.loadAccount()
+    socket().accept()
+    socket().deliver({ type: 'registered', deviceId: PHONE_ID, credential: 'secret', account: null })
+
+    await expect(loaded).resolves.toEqual({ status: 'signedOut' })
+    client.dispose()
+  })
+
+  it('signs in with a nonce from the server and the ID token from Google', async () => {
+    const client = createWsClient({ url: 'ws://test/ws' })
+    const listener = vi.fn()
+    client.subscribeAccount(listener)
+
+    const nonce = client.requestSignInNonce()
+    socket().accept()
+    socket().deliver({ type: 'registered', deviceId: PHONE_ID, credential: 'secret', account: null })
+    await vi.waitFor(() => expect(socket().types).toContain('authNonceRequest'))
+    socket().deliver({ type: 'authNonce', nonce: 'n-1', expiresAt: '2026-01-01T00:10:00Z' })
+    await expect(nonce).resolves.toBe('n-1')
+
+    const signedIn = client.signInWithGoogle('header.payload.signature')
+    await vi.waitFor(() => expect(socket().types).toContain('signInWithGoogle'))
+    expect(socket().sent.at(-1)).toMatchObject({ type: 'signInWithGoogle', idToken: 'header.payload.signature' })
+    socket().deliver({ type: 'signedIn', account: ACCOUNT })
+
+    await expect(signedIn).resolves.toEqual(ACCOUNT)
+    expect(client.getAccount()).toEqual({ status: 'signedIn', account: ACCOUNT })
+    expect(listener).toHaveBeenCalled()
+    client.dispose()
+  })
+
+  it('rejects with the server’s code when sign-in is refused', async () => {
+    const client = createWsClient({ url: 'ws://test/ws' })
+    const signedIn = client.signInWithGoogle('forged')
+    socket().accept()
+    socket().deliver({ type: 'registered', deviceId: PHONE_ID, credential: 'secret', account: null })
+    await vi.waitFor(() => expect(socket().types).toContain('signInWithGoogle'))
+    socket().deliver({ type: 'error', code: 'invalidIdToken', message: 'Sign-in was not accepted' })
+
+    await expect(signedIn).rejects.toMatchObject({ code: 'invalidIdToken' })
+    expect(client.getAccount()).toEqual({ status: 'signedOut' })
+    client.dispose()
+  })
+
+  it('signing out forgets the identity so the next visit enrols afresh', async () => {
+    localStorage.setItem('remotehost.deviceId', PHONE_ID)
+    localStorage.setItem('remotehost.credential', 'secret')
+    const client = createWsClient({ url: 'ws://test/ws' })
+    const loaded = client.loadAccount()
+    socket().accept()
+    socket().deliver({ type: 'authenticated', deviceId: PHONE_ID, deviceType: 'phone', account: ACCOUNT })
+    await loaded
+
+    await client.removeDevice(PHONE_ID)
+
+    expect(socket().sent.at(-1)).toMatchObject({ type: 'removeDevice', deviceId: PHONE_ID })
+    expect(client.getAccount()).toEqual({ status: 'signedOut' })
+    expect(localStorage.getItem('remotehost.credential')).toBe('')
+    client.dispose()
+  })
+
+  it('being removed from another device signs this one out too', async () => {
+    localStorage.setItem('remotehost.deviceId', PHONE_ID)
+    localStorage.setItem('remotehost.credential', 'secret')
+    const client = createWsClient({ url: 'ws://test/ws' })
+    const loaded = client.loadAccount()
+    socket().accept()
+    socket().deliver({ type: 'authenticated', deviceId: PHONE_ID, deviceType: 'phone', account: ACCOUNT })
+    await loaded
+
+    socket().deliver({ type: 'deviceRemoved', deviceId: PHONE_ID })
+
+    expect(client.getAccount()).toEqual({ status: 'signedOut' })
+    expect(localStorage.getItem('remotehost.credential')).toBe('')
+    client.dispose()
+  })
+
+  it('approves a link request and lists the account’s devices', async () => {
+    localStorage.setItem('remotehost.deviceId', PHONE_ID)
+    localStorage.setItem('remotehost.credential', 'secret')
+    const client = createWsClient({ url: 'ws://test/ws' })
+    const lookup = client.lookupLinkRequest('TOKEN')
+    socket().accept()
+    socket().deliver({ type: 'authenticated', deviceId: PHONE_ID, deviceType: 'phone', account: ACCOUNT })
+    await vi.waitFor(() => expect(socket().types).toContain('linkRequestLookup'))
+    socket().deliver({
+      type: 'linkRequestInfo',
+      token: 'TOKEN',
+      desktopDisplayName: 'Studio Mac',
+      expiresAt: '2026-01-01T00:10:00Z',
+    })
+    await expect(lookup).resolves.toEqual({
+      desktopDisplayName: 'Studio Mac',
+      expiresAt: '2026-01-01T00:10:00Z',
+    })
+
+    const approved = client.approveLinkRequest('TOKEN')
+    await vi.waitFor(() => expect(socket().types).toContain('linkRequestApprove'))
+    socket().deliver({ type: 'linkApproved', deviceId: DESKTOP_ID, displayName: 'Studio Mac' })
+    await expect(approved).resolves.toEqual({ deviceId: DESKTOP_ID, displayName: 'Studio Mac' })
+
+    const listed = client.listAccountDevices()
+    await vi.waitFor(() => expect(socket().types).toContain('listDevices'))
+    socket().deliver({
+      type: 'deviceList',
+      devices: [
+        {
+          deviceId: DESKTOP_ID,
+          deviceType: 'desktop',
+          displayName: 'Studio Mac',
+          online: true,
+          lastSeenAt: null,
+          thisDevice: false,
+        },
+      ],
+    })
+    await expect(listed).resolves.toEqual([
+      {
+        deviceId: DESKTOP_ID,
+        deviceType: 'desktop',
+        displayName: 'Studio Mac',
+        online: true,
+        lastSeenAt: null,
+        thisDevice: false,
+      },
+    ])
     client.dispose()
   })
 })

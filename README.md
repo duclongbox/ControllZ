@@ -20,7 +20,7 @@ never touch our servers once a session is established.
 
 ## Prerequisites
 
-macOS on Apple Silicon (first desktop-host platform), plus:
+macOS on Apple Silicon (Windows setup is in its own section below), plus:
 
 ```bash
 brew install cmake ninja pkg-config openssl@3
@@ -43,7 +43,27 @@ VideoToolbox SDKs).
 #                        uncaught "WebSocket closed without opened".
 cd web-client && npm install && npm run dev:tunnel
 
+# Google sign-in (one-time) — both sides need the same OAuth client id ("Web
+# application" type; add http://localhost:5173 and your tunnel URL as
+# Authorized JavaScript origins). Only the client id: there is no client
+# secret anywhere in this project, and one must never go in a VITE_ variable.
+cp web-client/.env.example web-client/.env.local     # then set VITE_GOOGLE_CLIENT_ID
+export GOOGLE_CLIENT_ID=<the same client id>         # in the signaling-server shell
+
+# TURN relay (optional) — the fallback for networks where the two devices
+# cannot reach each other directly (cellular, hotel and office Wi-Fi). Create a
+# TURN key in the Cloudflare dashboard (Realtime > TURN) and give the server
+# its id and API token. Without them sessions are direct-only, as before.
+export TURN_KEY_ID=<turn key id>                     # in the signaling-server shell
+export TURN_KEY_API_TOKEN=<turn key api token>       # a secret: never commit it
+# To prove the relay works on a network where a direct route would win, open
+# the web client with ?forceRelay=1 (per tab; ?forceRelay=0 turns it off). The
+# viewer shows "Relayed" and the stats read "relay".
+
 # signaling-server — http://localhost:8080, health at /actuator/health
+# It needs Postgres; compose.yaml starts one matching the defaults (Docker).
+# Tests do not need it: they start their own embedded Postgres.
+cd signaling-server && docker compose up -d
 cd signaling-server && ./mvnw spring-boot:run
 
 # the tunnel — ngrok rather than cloudflared. Cloudflare Tunnel needs outbound
@@ -66,7 +86,16 @@ npm run tunnel                       # = ngrok http 5173
 cd web-client && npm run build && npm run preview     
 cd web-client && npm run tunnel:preview               
 cd desktop-host && cmake --preset debug && cmake --build --preset debug
-./build/debug/desktop-host --serve --name "Studio Mac"
+./build/debug/desktop-host --serve --name "Studio Mac"     # console host
+open "./build/debug/Remote Host.app"                       # or the windowed app (tray + window)
+# the app takes the same --signaling / --web-url / --name / --stun; pass them with:
+#   open "./build/debug/Remote Host.app" --args --signaling ws://host:8080/ws
+# through a tunnel, point both at it (wss for the signaling address):
+#   open "./build/debug/Remote Host.app" --args \
+#     --signaling wss://<signaling-tunnel-host>/ws --web-url https://<web-tunnel-host>
+# the app's UI lives in desktop-host/ui and is embedded at build time, so
+# rebuild desktop-host after changing it. To work on it in a browser:
+cd desktop-host/ui && npm install && npm run dev -- --port 5174   # also: lint / test / build
 # restart validated devices:
 rm ~/.remotehost/desktop-identity.json
 
@@ -76,9 +105,13 @@ rm ~/.remotehost/desktop-identity.json
 
 ## Windows commands (PowerShell, Windows 10 1903+ / 11)
 
+Everything that runs on a Mac runs on Windows too: the web client, the
+signaling server, and the host — both the console host (`desktop-host.exe`)
+and the windowed app with a tray icon (`RemoteHost.exe`).
+
 ```powershell
 # 1. One-time setup
-winget install Git.Git Kitware.CMake
+winget install Git.Git Kitware.CMake OpenJS.NodeJS.LTS
 winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 git clone https://github.com/microsoft/vcpkg C:\vcpkg
 C:\vcpkg\bootstrap-vcpkg.bat
@@ -86,22 +119,59 @@ C:\vcpkg\bootstrap-vcpkg.bat
 # lives elsewhere. setx only affects NEW windows, so set it for this one too:
 setx VCPKG_ROOT C:\vcpkg
 $env:VCPKG_ROOT = "C:\vcpkg"
+# Only to run the signaling server on this PC as well: JDK 25 and Docker Desktop.
 
-# 2. Build and test (the first configure also builds OpenSSL via vcpkg: minutes)
 git clone https://github.com/duclongbox/ControllZ.git
-cd ControllZ\desktop-host
-git checkout feat/windows-host
+cd ControllZ
+
+# 2. Google sign-in (one-time) — the same client id on both sides, as on a Mac.
+# Only the client id: never a client secret.
+Copy-Item web-client\.env.example web-client\.env.local   # then set VITE_GOOGLE_CLIENT_ID
+$env:GOOGLE_CLIENT_ID = "<the same client id>"            # in the signaling-server window
+# TURN relay (optional, see the Mac section): same two variables.
+$env:TURN_KEY_ID = "<turn key id>"
+$env:TURN_KEY_API_TOKEN = "<turn key api token>"
+
+# 3. signaling-server — http://localhost:8080 (needs Postgres; Docker Desktop)
+cd signaling-server
+docker compose up -d
+.\mvnw.cmd spring-boot:run
+
+# 4. web-client — http://localhost:5173
+cd web-client
+npm install
+npm run dev
+# `npm run dev:tunnel` sets its variable the Unix way and fails on Windows.
+# The equivalent here:
+$env:TUNNEL = "1"; npx vite
+npm run tunnel                       # = ngrok http 5173 (winget install ngrok.ngrok)
+
+# 5. desktop-host — build and test (the first configure also builds OpenSSL
+# via vcpkg: minutes). Node is what embeds the app's UI; without it the app
+# still builds, around a page saying the UI is missing.
+cd desktop-host
 cmake --preset windows-release
 cmake --build --preset windows-release
 ctest --preset windows-release
 
-# 3. Run, one step at a time
+# 6. Run the app: a window plus an icon in the notification area. Closing the
+# window keeps it running; quit from the tray icon.
+$app = ".\build\windows-release\RelWithDebInfo\RemoteHost.exe"
+& $app
+# the same flags as on a Mac: --signaling / --web-url / --name / --stun
+& $app --signaling ws://<signaling-host-ip>:8080/ws --web-url http://<web-host-ip>:5173
+& $app --signaling wss://<signaling-tunnel-host>/ws --web-url https://<web-tunnel-host>
+# Allow it through the Windows Firewall when prompted.
+
+# Or the console host, one step at a time
 $exe = ".\build\windows-release\RelWithDebInfo\desktop-host.exe"
 & $exe --test-pattern --seconds 5 --record test.h264          # encoder only
 & $exe --seconds 5 --record screen.h264                       # real screen capture
 & $exe --serve --signaling ws://<signaling-host-ip>:8080/ws   # stream to the phone
-# Allow it through the Windows Firewall when prompted. --display 2 picks the
-# second monitor.
+# --display 2 picks the second monitor.
+
+# the app's UI in a browser (as on a Mac):
+cd desktop-host\ui; npm install; npm run dev -- --port 5174
 
 # restart validated devices:
 Remove-Item $env:USERPROFILE\.remotehost\desktop-identity.json

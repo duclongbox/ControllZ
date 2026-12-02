@@ -1,0 +1,25 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://remotehost.dev/schemas/linkApproved.schema.json",
+  "title": "LinkApproved",
+  "description": "Server -> client. The desktop is now in the approver's account.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "deviceId",
+    "displayName"
+  ],
+  "properties": {
+    "type": {
+      "const": "linkApproved"
+    },
+    "deviceId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "displayName": {
+      "type": "string"
+    }
+  }
+}

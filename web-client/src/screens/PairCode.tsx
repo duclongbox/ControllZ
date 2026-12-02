@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Banner } from '../components/Banner'
 import { Button } from '../components/Button'
 import { CodeInput } from '../components/CodeInput'
@@ -7,6 +7,7 @@ import { InlineWait } from '../components/Feedback'
 import { Icon } from '../components/Icon'
 import { NavBar, Screen, ScreenTitle, Spacer } from '../components/Screen'
 import { formatCountdown } from '../lib/format'
+import { normalisePairCode, PAIR_CODE_LENGTH } from '../lib/pairCode'
 import { useSessionClient } from '../session/useSession'
 import type { WsSessionClient } from '../session/wsClient'
 import styles from './pairing.module.css'
@@ -14,18 +15,21 @@ import styles from './pairing.module.css'
 type Status = 'entering' | 'verifying' | 'invalid'
 
 /** The one code the mock accepts. At M3 the server decides. */
-const ACCEPTED = '418902'
+const ACCEPTED = 'K7MQ4P2X'
 const EXPIRY_SECONDS = 252
 const MAX_ATTEMPTS = 3
 
 /**
- * Six-digit entry — three artboards in one screen (entering / verifying /
+ * Pairing-code entry — three artboards in one screen (entering / verifying /
  * invalid), because they are states of one thing, not separate destinations.
  */
 export function PairCode() {
   const navigate = useNavigate()
   const client = useSessionClient() as Partial<WsSessionClient>
-  const [code, setCode] = useState('')
+  // The desktop app's QR code opens this screen as /pair/code?c=XXXXXXXX.
+  const [params] = useSearchParams()
+  const scanned = normalisePairCode(params.get('c') ?? '')
+  const [code, setCode] = useState(scanned)
   const [status, setStatus] = useState<Status>('entering')
   const [attemptsLeft, setAttemptsLeft] = useState(MAX_ATTEMPTS)
   const [remaining, setRemaining] = useState(EXPIRY_SECONDS)
@@ -65,6 +69,16 @@ export function PairCode() {
       .catch(() => refuse())
   }
 
+  // A complete scanned code is submitted as if it had just been typed. Once:
+  // a refused code stays on screen for the user to correct, not to be resent.
+  const [autoSubmitted, setAutoSubmitted] = useState(false)
+  useEffect(() => {
+    if (autoSubmitted || scanned.length !== PAIR_CODE_LENGTH) return
+    setAutoSubmitted(true)
+    submit(scanned)
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- submit is recreated every render
+  }, [scanned, autoSubmitted])
+
   const expired = remaining === 0
   const locked = attemptsLeft === 0
 
@@ -83,7 +97,7 @@ export function PairCode() {
             }}
           />
         ) : (
-          <span className={styles.fine}>Submits automatically on the sixth digit.</span>
+          <span className={styles.fine}>Submits automatically on the last character.</span>
         )
       }
     >
@@ -100,7 +114,7 @@ export function PairCode() {
         }
         subtitle={
           status === 'entering'
-            ? 'Six digits, shown in the desktop app. It expires five minutes after it appears.'
+            ? 'Eight characters, shown in the desktop app. It expires five minutes after it appears.'
             : undefined
         }
       />

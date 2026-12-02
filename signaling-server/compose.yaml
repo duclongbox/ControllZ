@@ -1,0 +1,17 @@
+# Local Postgres for running the server on a laptop: `docker compose up -d`.
+# Matches the defaults in src/main/resources/application.yaml. Tests do not
+# need this — they start their own embedded Postgres.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: remotehost
+      POSTGRES_USER: remotehost
+      POSTGRES_PASSWORD: remotehost
+    ports:
+      - "5432:5432"
+    volumes:
+      - remotehost-pg:/var/lib/postgresql/data
+
+volumes:
+  remotehost-pg:

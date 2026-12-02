@@ -166,3 +166,36 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+/* On a laptop or desktop window the two edge bars become floating toolbars:
+ * centred, on a solid surface, clear of the corners. Same elements, same
+ * auto-hide — only where they sit. Phones keep the edge-to-edge scrims,
+ * where a thumb needs the full width. */
+@media (min-width: 900px) and (hover: hover) {
+  .bar {
+    left: 50%;
+    right: auto;
+    width: max-content;
+    max-width: calc(100% - 2 * (var(--size-control-lg) + var(--space-xl)));
+    padding: var(--space-sm) var(--space-base);
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--color-bg-surface) 92%, transparent);
+    border: 1px solid var(--color-border-default);
+    box-shadow: var(--shadow-overlay);
+    backdrop-filter: blur(14px);
+    transform: translateX(-50%);
+  }
+
+  .top {
+    top: var(--space-base);
+    gap: var(--space-lg);
+  }
+
+  .bottom {
+    bottom: var(--space-base);
+    gap: var(--space-lg);
+  }
+
+  .top.hidden { transform: translate(-50%, -8px); }
+  .bottom.hidden { transform: translate(-50%, 8px); }
+}

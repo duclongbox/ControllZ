@@ -98,8 +98,10 @@ one is scoped deliberately to keep sessions reviewable. -->
 - If you change a message shape in `shared/`, update every consumer
   (`signaling-server/`, `web-client/`, and `desktop-host/` if applicable) in
   the same PR — a schema change that only lands on one side is a bug.
-- Before implementing a milestone, write a short plan (what files change,
-  what's explicitly deferred) and wait for it to be reviewed before coding.
+- Before implementing a milestone, give a short plan in the chat (what you
+  are going to do, what's explicitly deferred) and wait for it to be reviewed
+  before coding. Do not write the plan to a file — not under `docs/`, not
+  anywhere in the project.
 - Write or update tests for any behavior you change before considering a
   task done. Run the affected package's tests yourself before handing back
   a "done" task.

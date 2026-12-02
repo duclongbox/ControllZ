@@ -5,7 +5,12 @@
   "description": "Server -> client. Reply to `authenticate`. A failure is an `error` with code `invalidCredential`, identical for an unknown device and a wrong secret.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["type", "deviceId", "deviceType"],
+  "required": [
+    "type",
+    "deviceId",
+    "deviceType",
+    "account"
+  ],
   "properties": {
     "type": {
       "const": "authenticated"
@@ -16,6 +21,17 @@
     },
     "deviceType": {
       "$ref": "deviceType.schema.json"
+    },
+    "account": {
+      "oneOf": [
+        {
+          "$ref": "account.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The account this device is signed in to, or null when it is not signed in yet."
     }
   }
 }

@@ -38,6 +38,11 @@ export const ERROR_CODES = [
   'unknownSession',
   'selfPairing',
   'rateLimited',
+  'notSignedIn',
+  'invalidIdToken',
+  'signInUnavailable',
+  'invalidLinkRequest',
+  'unknownDevice',
 ] as const
 export type ErrorCode = (typeof ERROR_CODES)[number]
 
@@ -66,4 +71,53 @@ export function rejectReasonBody(reason: RejectReason): string {
     case 'alreadyInSession':
       return 'Another device is controlling this computer. A second connection never silently displaces a working one — end the other session first.'
   }
+}
+
+/** shared/schemas/account.schema.json */
+export interface Account {
+  userId: string
+  displayName: string
+  /** Display only — never how an account is looked up. */
+  email: string | null
+}
+
+/** shared/schemas/accountDevice.schema.json */
+export interface AccountDevice {
+  deviceId: string
+  deviceType: DeviceType
+  displayName: string
+  online: boolean
+  lastSeenAt: string | null
+  thisDevice: boolean
+}
+
+/** Parses `account` off `registered`, `authenticated`, `signedIn` or `accountLinked`. */
+export function parseAccount(value: unknown): Account | null {
+  if (typeof value !== 'object' || value === null) return null
+  const record = value as Record<string, unknown>
+  if (typeof record.userId !== 'string') return null
+  return {
+    userId: record.userId,
+    displayName: typeof record.displayName === 'string' ? record.displayName : 'Account',
+    email: typeof record.email === 'string' ? record.email : null,
+  }
+}
+
+export function parseAccountDevices(value: unknown): AccountDevice[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((item): AccountDevice[] => {
+    if (typeof item !== 'object' || item === null) return []
+    const record = item as Record<string, unknown>
+    if (typeof record.deviceId !== 'string') return []
+    return [
+      {
+        deviceId: record.deviceId,
+        deviceType: record.deviceType === 'desktop' ? 'desktop' : 'phone',
+        displayName: typeof record.displayName === 'string' ? record.displayName : 'Device',
+        online: record.online === true,
+        lastSeenAt: typeof record.lastSeenAt === 'string' ? record.lastSeenAt : null,
+        thisDevice: record.thisDevice === true,
+      },
+    ]
+  })
 }

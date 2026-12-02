@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://remotehost.dev/schemas/signedIn.schema.json",
+  "title": "SignedIn",
+  "description": "Server -> client. The device is now bound to this account.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "account"
+  ],
+  "properties": {
+    "type": {
+      "const": "signedIn"
+    },
+    "account": {
+      "$ref": "account.schema.json"
+    }
+  }
+}

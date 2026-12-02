@@ -1,5 +1,6 @@
 package com.remotehost.signaling.ws;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -11,11 +12,17 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
+import com.remotehost.signaling.auth.ExpiringTokenStore;
+import com.remotehost.signaling.auth.IdTokenVerifier;
 import com.remotehost.signaling.domain.Device;
 import com.remotehost.signaling.domain.DeviceType;
 import com.remotehost.signaling.domain.Pairing;
+import com.remotehost.signaling.domain.User;
+import com.remotehost.signaling.ice.IceServer;
+import com.remotehost.signaling.ice.IceServerProvider;
 import com.remotehost.signaling.message.ErrorCode;
 import com.remotehost.signaling.message.SignalingMessage;
+import com.remotehost.signaling.service.AccountService;
 import com.remotehost.signaling.service.AttemptLimiter;
 import com.remotehost.signaling.service.DeviceService;
 import com.remotehost.signaling.service.PairingCodeStore;
@@ -48,6 +55,8 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
     private final PresenceRegistry presence;
     private final SessionRegistry sessions;
     private final AttemptLimiter pairCodeAttempts;
+    private final AccountService accounts;
+    private final IceServerProvider iceServers;
 
     public SignalingWebSocketHandler(
             ObjectMapper objectMapper,
@@ -55,13 +64,17 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
             PairingService pairingService,
             PresenceRegistry presence,
             SessionRegistry sessions,
-            AttemptLimiter pairCodeAttempts) {
+            AttemptLimiter pairCodeAttempts,
+            AccountService accounts,
+            IceServerProvider iceServers) {
         this.objectMapper = objectMapper;
         this.deviceService = deviceService;
         this.pairingService = pairingService;
         this.presence = presence;
         this.sessions = sessions;
         this.pairCodeAttempts = pairCodeAttempts;
+        this.accounts = accounts;
+        this.iceServers = iceServers;
     }
 
     @Override
@@ -100,7 +113,14 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
             case SignalingMessage.Heartbeat ignored -> handleHeartbeat(channel);
             case SignalingMessage.PairCodeRequest ignored -> handlePairCodeRequest(channel);
             case SignalingMessage.PairCodeSubmit submit -> handlePairCodeSubmit(session, channel, submit);
-            case SignalingMessage.ConnectRequest request -> handleConnectRequest(channel, request);
+            case SignalingMessage.ConnectRequest request -> handleConnectRequest(session, channel, request);
+            case SignalingMessage.AuthNonceRequest ignored -> handleAuthNonceRequest(channel);
+            case SignalingMessage.SignInWithGoogle signIn -> handleSignIn(session, channel, signIn);
+            case SignalingMessage.ListDevices ignored -> handleListDevices(channel);
+            case SignalingMessage.RemoveDevice remove -> handleRemoveDevice(session, channel, remove);
+            case SignalingMessage.LinkRequestCreate ignored -> handleLinkRequestCreate(channel);
+            case SignalingMessage.LinkRequestLookup lookup -> handleLinkRequestLookup(channel, lookup);
+            case SignalingMessage.LinkRequestApprove approve -> handleLinkRequestApprove(session, channel, approve);
             case SignalingMessage.SdpOffer offer -> relay(channel, offer.sessionId(), offer);
             case SignalingMessage.SdpAnswer answer -> relay(channel, answer.sessionId(), answer);
             case SignalingMessage.IceCandidate candidate -> relay(channel, candidate.sessionId(), candidate);
@@ -125,7 +145,9 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
         DeviceService.Enrollment enrollment = deviceService.register(register.deviceType(), register.displayName());
         Device device = enrollment.device();
         bindAndAnnounce(channel, device);
-        channel.send(new SignalingMessage.Registered(device.id(), enrollment.credential(), device.deviceType()));
+        // A device that has only just enrolled cannot be signed in yet.
+        channel.send(new SignalingMessage.Registered(
+                device.id(), enrollment.credential(), device.deviceType(), null));
         log.info("Registered {} device {}", device.deviceType().wireName(), device.id());
     }
 
@@ -141,7 +163,10 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
             return;
         }
         bindAndAnnounce(channel, device.get());
-        channel.send(new SignalingMessage.Authenticated(device.get().id(), device.get().deviceType()));
+        channel.send(new SignalingMessage.Authenticated(
+                device.get().id(),
+                device.get().deviceType(),
+                SignalingMessage.Account.of(accounts.accountOf(device.get()).orElse(null))));
         log.debug("Authenticated device {}", device.get().id());
     }
 
@@ -229,7 +254,8 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
 
     // ------------------------------------------------------------------ sessions
 
-    private void handleConnectRequest(WebSocketPeerChannel channel, SignalingMessage.ConnectRequest request) {
+    private void handleConnectRequest(
+            WebSocketSession webSocket, WebSocketPeerChannel channel, SignalingMessage.ConnectRequest request) {
         UUID phoneId = requireAuth(channel);
         if (phoneId == null) {
             return;
@@ -239,8 +265,8 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
             return;
         }
         UUID desktopId = request.targetDeviceId();
-        if (pairingService.verifyPairing(phoneId, desktopId).isEmpty()) {
-            // Unknown, unpaired and revoked are indistinguishable on purpose.
+        if (!accounts.mayConnect(phoneId, desktopId)) {
+            // Unknown, other account, unpaired and revoked are indistinguishable on purpose.
             channel.send(new SignalingMessage.ConnectRejected(ErrorCode.NOT_PAIRED.wireName()));
             return;
         }
@@ -258,9 +284,15 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
             return;
         }
 
+        // One relay credential per session, shared by both peers; null when no relay is configured.
+        List<IceServer> relay = iceServers.issue();
+
         // The desktop is the offerer, so it needs this before the phone does.
-        desktopChannel.get().send(new SignalingMessage.SessionStarted(session.id(), phoneId, DeviceType.DESKTOP));
-        channel.send(new SignalingMessage.SessionStarted(session.id(), desktopId, DeviceType.PHONE));
+        desktopChannel
+                .get()
+                .send(new SignalingMessage.SessionStarted(session.id(), phoneId, DeviceType.DESKTOP, relay));
+        channel.send(new SignalingMessage.SessionStarted(session.id(), desktopId, DeviceType.PHONE, relay));
+        accounts.recordSessionStarted(desktopId, phoneId, remoteAddressOf(webSocket));
         log.info("Session {} started: desktop {} <-> phone {}", session.id(), desktopId, phoneId);
     }
 
@@ -301,6 +333,127 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
         log.debug("Session {} ended by {}", end.sessionId(), deviceId);
     }
 
+    // ------------------------------------------------------------------ accounts
+
+    private void handleAuthNonceRequest(WebSocketPeerChannel channel) {
+        UUID deviceId = requireAuth(channel);
+        if (deviceId == null) {
+            return;
+        }
+        ExpiringTokenStore.Entry<UUID> nonce = accounts.issueNonce(deviceId);
+        channel.send(new SignalingMessage.AuthNonce(nonce.token(), nonce.expiresAt()));
+    }
+
+    private void handleSignIn(
+            WebSocketSession session, WebSocketPeerChannel channel, SignalingMessage.SignInWithGoogle signIn) {
+        UUID deviceId = requireAuth(channel);
+        if (deviceId == null) {
+            return;
+        }
+        Optional<Device> device = deviceService.findById(deviceId);
+        if (device.isEmpty()) {
+            channel.send(error(ErrorCode.NOT_AUTHENTICATED, "Device no longer exists"));
+            return;
+        }
+        try {
+            User user = accounts.signInWithGoogle(device.get(), signIn.idToken(), remoteAddressOf(session));
+            channel.send(new SignalingMessage.SignedIn(SignalingMessage.Account.of(user)));
+            log.info("Device {} signed in to account {}", deviceId, user.id());
+        } catch (IdTokenVerifier.SignInUnavailableException e) {
+            channel.send(error(ErrorCode.SIGN_IN_UNAVAILABLE, e.getMessage()));
+        } catch (IdTokenVerifier.InvalidIdTokenException e) {
+            log.debug("Rejected ID token from device {}: {}", deviceId, e.getMessage());
+            channel.send(error(ErrorCode.INVALID_ID_TOKEN, "Sign-in was not accepted; try again"));
+        }
+    }
+
+    private void handleListDevices(WebSocketPeerChannel channel) {
+        User user = requireSignedIn(channel);
+        if (user == null) {
+            return;
+        }
+        var list = accounts.devicesOf(user).stream()
+                .map(d -> new SignalingMessage.AccountDevice(
+                        d.id(),
+                        d.deviceType(),
+                        d.displayName(),
+                        presence.isOnline(d.id()),
+                        d.lastSeenAt(),
+                        d.id().equals(channel.deviceId())))
+                .toList();
+        channel.send(new SignalingMessage.DeviceList(list));
+    }
+
+    private void handleRemoveDevice(
+            WebSocketSession session, WebSocketPeerChannel channel, SignalingMessage.RemoveDevice remove) {
+        User user = requireSignedIn(channel);
+        if (user == null) {
+            return;
+        }
+        UUID target = remove.deviceId();
+        if (target == null || !accounts.removeDevice(user, target, remoteAddressOf(session))) {
+            channel.send(error(ErrorCode.UNKNOWN_DEVICE, "No such device in this account"));
+            return;
+        }
+        SignalingMessage.DeviceRemoved removed = new SignalingMessage.DeviceRemoved(target);
+        // The removed device hears it and is cut off now, not at its next reconnect: this is the
+        // lost-phone case. Closing tears down any session it is in (afterConnectionClosed).
+        presence.find(target).ifPresent(c -> {
+            c.send(removed);
+            c.close();
+        });
+        if (!target.equals(channel.deviceId())) {
+            channel.send(removed);
+        }
+        log.info("Device {} removed from account {} by {}", target, user.id(), channel.deviceId());
+    }
+
+    private void handleLinkRequestCreate(WebSocketPeerChannel channel) {
+        UUID deviceId = requireAuth(channel);
+        if (deviceId == null) {
+            return;
+        }
+        Optional<Device> device = deviceService.findById(deviceId);
+        if (device.isEmpty() || device.get().deviceType() != DeviceType.DESKTOP) {
+            channel.send(error(ErrorCode.WRONG_DEVICE_TYPE, "Only a desktop can create a link request"));
+            return;
+        }
+        ExpiringTokenStore.Entry<UUID> request = accounts.createLinkRequest(device.get());
+        channel.send(new SignalingMessage.LinkRequestIssued(request.token(), request.expiresAt()));
+    }
+
+    private void handleLinkRequestLookup(WebSocketPeerChannel channel, SignalingMessage.LinkRequestLookup lookup) {
+        if (requireSignedIn(channel) == null) {
+            return;
+        }
+        try {
+            AccountService.LinkRequestInfo info = accounts.lookupLinkRequest(lookup.token());
+            channel.send(new SignalingMessage.LinkRequestInfo(
+                    info.token(), info.desktop().displayName(), info.expiresAt()));
+        } catch (AccountService.InvalidLinkRequestException e) {
+            channel.send(error(ErrorCode.INVALID_LINK_REQUEST, e.getMessage()));
+        }
+    }
+
+    private void handleLinkRequestApprove(
+            WebSocketSession session, WebSocketPeerChannel channel, SignalingMessage.LinkRequestApprove approve) {
+        User user = requireSignedIn(channel);
+        if (user == null) {
+            return;
+        }
+        Device desktop;
+        try {
+            desktop = accounts.approveLinkRequest(approve.token(), user, remoteAddressOf(session));
+        } catch (AccountService.InvalidLinkRequestException e) {
+            channel.send(error(ErrorCode.INVALID_LINK_REQUEST, e.getMessage()));
+            return;
+        }
+        channel.send(new SignalingMessage.LinkApproved(desktop.id(), desktop.displayName()));
+        presence.find(desktop.id())
+                .ifPresent(c -> c.send(new SignalingMessage.AccountLinked(SignalingMessage.Account.of(user))));
+        log.info("Desktop {} added to account {}", desktop.id(), user.id());
+    }
+
     // ------------------------------------------------------------------ teardown
 
     @Override
@@ -322,6 +475,7 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
         if (channel.deviceType() == DeviceType.DESKTOP) {
             // A code shown on a desktop that just went away must not stay redeemable.
             pairingService.onDesktopDisconnected(deviceId);
+            accounts.onDesktopDisconnected(deviceId);
         }
         log.debug("Connection {} closed ({}), device {}", session.getId(), status.getCode(), deviceId);
     }
@@ -339,6 +493,20 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
             return null;
         }
         return channel.deviceId();
+    }
+
+    /** Returns the caller's account, or null after sending a rejection. */
+    private User requireSignedIn(WebSocketPeerChannel channel) {
+        UUID deviceId = requireAuth(channel);
+        if (deviceId == null) {
+            return null;
+        }
+        Optional<User> user = deviceService.findById(deviceId).flatMap(accounts::accountOf).filter(User::isActive);
+        if (user.isEmpty()) {
+            channel.send(error(ErrorCode.NOT_SIGNED_IN, "Sign in first"));
+            return null;
+        }
+        return user.get();
     }
 
     private static SignalingMessage.ErrorMessage error(ErrorCode code, String detail) {

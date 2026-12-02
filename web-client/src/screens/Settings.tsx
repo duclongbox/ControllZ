@@ -1,9 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Button } from '../components/Button'
+import { ConfirmDialog } from '../components/Dialog'
 import { ListGroup, ListRow } from '../components/List'
 import { NavBar, Overline, Screen } from '../components/Screen'
 import { Toggle } from '../components/Toggle'
+import type { AccountDevice } from '../protocol/types'
+import { asAccountClient, useAccount } from '../session/useAccount'
+import { useSessionClient } from '../session/useSession'
 import { getPhoneDeviceId } from '../session/wsClient'
+import { forgetAccountDesktops } from '../store/devices'
 import type { ShortcutModifiers } from '../session/types'
 import { HIDE_DELAYS, setPref, usePrefs } from '../store/prefs'
 import styles from './devices.module.css'
@@ -23,6 +29,131 @@ const SHORTCUT_OPTIONS: Array<{ value: ShortcutModifiers; label: string; sub: st
   { value: 'off', label: 'Never swap', sub: 'Every key goes by its position' },
 ]
 
+function deviceSub(device: AccountDevice): string {
+  const kind = device.deviceType === 'desktop' ? 'Computer' : 'Phone or browser'
+  if (device.thisDevice) return `${kind} · this device`
+  return `${kind} · ${device.online ? 'online' : 'offline'}`
+}
+
+/**
+ * Who this device is signed in as, every device on the account, and the two
+ * ways out: removing another device (the lost-phone case — its access ends
+ * immediately, mid-session included) and signing this one out.
+ */
+function AccountSection() {
+  const navigate = useNavigate()
+  const client = asAccountClient(useSessionClient())
+  const account = useAccount()
+  const [devices, setDevices] = useState<AccountDevice[] | null>(null)
+  const [removing, setRemoving] = useState<AccountDevice | null>(null)
+  const [signingOut, setSigningOut] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const signedIn = account.status === 'signedIn'
+
+  useEffect(() => {
+    if (!client || !signedIn) return
+    let live = true
+    client.listAccountDevices().then(
+      (list) => live && setDevices(list),
+      () => live && setFailed(true),
+    )
+    return () => {
+      live = false
+    }
+  }, [client, signedIn])
+
+  if (!client) return null
+  if (!signedIn) {
+    return (
+      <div className={styles.section}>
+        <Overline>Account</Overline>
+        <ListGroup>
+          <ListRow label="Not signed in" onClick={() => navigate('/welcome')} value="Sign in" />
+        </ListGroup>
+      </div>
+    )
+  }
+
+  const { account: who } = account
+  return (
+    <div className={styles.section}>
+      <Overline>Account</Overline>
+      <ListGroup>
+        <ListRow label={who.displayName} sub={who.email ?? 'Google account'} />
+      </ListGroup>
+
+      <Overline>Devices on this account</Overline>
+      <ListGroup>
+        {devices === null ? (
+          <ListRow label={failed ? 'Could not load devices' : 'Loading…'} />
+        ) : (
+          devices.map((device) => (
+            <ListRow
+              key={device.deviceId}
+              label={device.displayName}
+              sub={deviceSub(device)}
+              trailing={
+                device.thisDevice ? undefined : (
+                  <Button
+                    label="Remove"
+                    variant="ghost"
+                    onClick={() => setRemoving(device)}
+                  />
+                )
+              }
+            />
+          ))
+        )}
+      </ListGroup>
+      <span className={styles.note}>
+        Removing a device ends its access right away, including a session in progress. Use it for a
+        lost or sold phone.
+      </span>
+
+      <ListGroup>
+        <ListRow label="Sign out of this device" danger onClick={() => setSigningOut(true)} />
+      </ListGroup>
+
+      {removing ? (
+        <ConfirmDialog
+          title={`Remove ${removing.displayName}?`}
+          confirmLabel="Remove"
+          onCancel={() => setRemoving(null)}
+          onConfirm={() => {
+            const target = removing
+            setRemoving(null)
+            client.removeDevice(target.deviceId).then(
+              () => setDevices((list) => list?.filter((d) => d.deviceId !== target.deviceId) ?? null),
+              () => setFailed(true),
+            )
+          }}
+        >
+          It will have to sign in again to reach any computer on this account.
+        </ConfirmDialog>
+      ) : null}
+
+      {signingOut ? (
+        <ConfirmDialog
+          title="Sign out of this device?"
+          confirmLabel="Sign out"
+          onCancel={() => setSigningOut(false)}
+          onConfirm={() => {
+            setSigningOut(false)
+            const self = devices?.find((d) => d.thisDevice)?.deviceId ?? getPhoneDeviceId()
+            if (!self) return
+            void client.removeDevice(self).then(() => {
+              forgetAccountDesktops()
+              navigate('/welcome', { replace: true })
+            })
+          }}
+        >
+          Your computers stay on the account. Sign in again to reach them from here.
+        </ConfirmDialog>
+      ) : null}
+    </div>
+  )
+}
+
 export function Settings() {
   const navigate = useNavigate()
   const prefs = usePrefs()
@@ -38,6 +169,8 @@ export function Settings() {
   return (
     <Screen compact>
       <NavBar title="Settings" onBack={() => navigate(-1)} />
+
+      <AccountSection />
 
       <div className={styles.section}>
         <Overline>During a session</Overline>

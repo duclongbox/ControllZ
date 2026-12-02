@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://remotehost.dev/schemas/linkRequestLookup.schema.json",
+  "title": "LinkRequestLookup",
+  "description": "Client -> server. A signed-in device asks which desktop a link request belongs to, so it can ask the user to confirm. Unknown and expired both get `error` with `invalidLinkRequest`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "token"
+  ],
+  "properties": {
+    "type": {
+      "const": "linkRequestLookup"
+    },
+    "token": {
+      "type": "string"
+    }
+  }
+}

@@ -27,11 +27,40 @@
   flex: none;
 }
 
+/* The list, with the "other ways in" panel beside it when there is room. */
+.columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-lg);
+  flex: none;
+}
+
 .list {
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
-  flex: none;
+  flex: 999 1 420px;
+  min-width: 0;
+}
+
+.side {
+  flex: 1 1 300px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  animation-delay: 120ms;
+}
+
+.sideTitle {
+  font-size: var(--type-size-lg);
+  font-weight: 600;
+  line-height: 26px;
 }
 
 /* ---- device detail ---- */
@@ -106,6 +135,49 @@
   color: var(--color-text-tertiary);
 }
 
+/* ---- connecting: two devices and the line between them ---- */
+.linkRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-base);
+  flex: none;
+}
+
+.linkNode {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-default);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-primary);
+}
+
+.linkHost {
+  border-color: var(--color-border-accent);
+  color: var(--color-text-accent);
+}
+
+.linkLines {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--color-border-strong);
+}
+
+.linkBack {
+  animation-direction: reverse;
+}
+
+@media (max-height: 520px) {
+  .linkRow { display: none; }
+}
+
 /* ---- connecting ladder ---- */
 .ladder {
   display: flex;
@@ -145,8 +217,8 @@
 }
 
 .active .marker {
-  background: var(--color-bg-accent);
-  border-color: var(--color-bg-accent);
+  background: var(--color-text-primary);
+  border-color: var(--color-text-primary);
 }
 
 .pulse {

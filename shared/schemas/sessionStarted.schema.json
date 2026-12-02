@@ -2,10 +2,15 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://remotehost.dev/schemas/sessionStarted.schema.json",
   "title": "SessionStarted",
-  "description": "Server -> client. Both peers receive this. The desktop is sent it first because it is the offerer, so it can begin the SDP offer immediately.",
+  "description": "Server -> client. Both peers receive this. The desktop is sent it first because it is the offerer, so it can begin the SDP offer immediately. `iceServers` carries the session's short-lived TURN relay credentials when the server has a relay configured.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["type", "sessionId", "peerDeviceId", "role"],
+  "required": [
+    "type",
+    "sessionId",
+    "peerDeviceId",
+    "role"
+  ],
   "properties": {
     "type": {
       "const": "sessionStarted"
@@ -22,6 +27,44 @@
     "role": {
       "$ref": "deviceType.schema.json",
       "description": "The recipient's own side of the session, not the peer's. `desktop` means \"you are the offerer\"."
+    },
+    "iceServers": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "description": "ICE servers both peers add for this session: the relay's STUN address and its TURN addresses with a short-lived username and credential, issued per session and never stored. Null when no relay is configured -- each peer then uses its built-in STUN list and the session is direct-only. ICE still prefers direct routes; the relay is the fallback, not a second code path. A peer skips URLs whose transport it cannot use (the desktop host speaks TURN over UDP only).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "urls"
+        ],
+        "properties": {
+          "urls": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            },
+            "description": "`stun:`, `turn:` or `turns:` URLs, as in RTCIceServer.urls."
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "TURN only. Null for a STUN-only entry."
+          },
+          "credential": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "TURN only. Short-lived; treat as a secret and never log it."
+          }
+        }
+      }
     }
   }
 }

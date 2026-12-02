@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://remotehost.dev/schemas/signInWithGoogle.schema.json",
+  "title": "SignInWithGoogle",
+  "description": "Client -> server. An authenticated device signs in to an account with a Google ID token whose `nonce` claim came from `authNonce`. Replies `signedIn`, or `error` with `invalidIdToken` (bad signature, wrong audience or issuer, expired, unknown or reused nonce -- indistinguishable) or `signInUnavailable` when the server has no Google client configured.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "idToken"
+  ],
+  "properties": {
+    "type": {
+      "const": "signInWithGoogle"
+    },
+    "idToken": {
+      "type": "string"
+    }
+  }
+}

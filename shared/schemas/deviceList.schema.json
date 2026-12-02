@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://remotehost.dev/schemas/deviceList.schema.json",
+  "title": "DeviceList",
+  "description": "Server -> client. Reply to `listDevices`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "devices"
+  ],
+  "properties": {
+    "type": {
+      "const": "deviceList"
+    },
+    "devices": {
+      "type": "array",
+      "items": {
+        "$ref": "accountDevice.schema.json"
+      }
+    }
+  }
+}

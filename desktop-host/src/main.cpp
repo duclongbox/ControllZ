@@ -21,6 +21,8 @@
 #include "desktophost/input/input_protocol.h"
 #include "desktophost/input/input_router.h"
 #include "desktophost/input/keyboard_router.h"
+#include "desktophost/app/host_engine.h"
+#include "desktophost/app/media_session.h"
 #include "desktophost/signaling/signaling_client.h"
 #include "desktophost/transport/mdns_candidate.h"
 #include "desktophost/transport/peer_connection.h"
@@ -45,6 +47,8 @@ struct Options {
     // Serve mode
     bool serve = false;
     std::string signalingUrl = "ws://localhost:8080/ws";
+    /// The phone/web client, for the link that adds this desktop to an account.
+    std::string webUrl = "http://localhost:5173";
     std::string displayName = "Desktop";
     std::string identityPath;  // empty: resolved under $HOME
     // Raw --stun value: a comma-separated list, "none" to disable STUN, or
@@ -64,37 +68,6 @@ std::atomic<bool> g_interrupted{false};
 
 void onSignal(int) { g_interrupted.store(true); }
 
-std::string defaultIdentityPath() {
-    const char* home = std::getenv("HOME");
-    if (home == nullptr) {
-        // Windows does not set HOME; USERPROFILE is its equivalent.
-        home = std::getenv("USERPROFILE");
-    }
-    if (home == nullptr) {
-        return "desktop-identity.json";
-    }
-    return std::string(home) + "/.remotehost/desktop-identity.json";
-}
-
-/// Splits a comma-separated list, trimming surrounding spaces and dropping
-/// empty fields, so "a, b," yields {"a", "b"}.
-std::vector<std::string> splitList(const std::string& value) {
-    std::vector<std::string> out;
-    std::size_t start = 0;
-    while (start <= value.size()) {
-        const std::size_t comma = value.find(',', start);
-        const std::size_t end = comma == std::string::npos ? value.size() : comma;
-        std::size_t first = start;
-        std::size_t last = end;
-        while (first < last && std::isspace(static_cast<unsigned char>(value[first]))) ++first;
-        while (last > first && std::isspace(static_cast<unsigned char>(value[last - 1]))) --last;
-        if (last > first) out.push_back(value.substr(first, last - first));
-        if (comma == std::string::npos) break;
-        start = comma + 1;
-    }
-    return out;
-}
-
 void printUsage() {
     std::printf(
         "desktop-host %s — capture the screen and either record it or stream it.\n"
@@ -106,6 +79,8 @@ void printUsage() {
         "Usage: desktop-host [options]\n"
         "  --serve             stream instead of recording\n"
         "  --signaling <url>   signaling WebSocket (default: ws://localhost:8080/ws)\n"
+        "  --web-url <url>     web client, for the link that adds this desktop to\n"
+        "                      an account (default: http://localhost:5173)\n"
         "  --name <text>       name shown on the phone (default: Desktop)\n"
         "  --identity <path>   where the device identity is stored\n"
         "                      (default: ~/.remotehost/desktop-identity.json)\n"
@@ -164,6 +139,9 @@ bool parseArgs(int argc, char** argv, Options* options, bool* shouldExit) {
         } else if (std::strcmp(arg, "--signaling") == 0) {
             if (!needsValue(i, arg)) return false;
             options->signalingUrl = argv[++i];
+        } else if (std::strcmp(arg, "--web-url") == 0) {
+            if (!needsValue(i, arg)) return false;
+            options->webUrl = argv[++i];
         } else if (std::strcmp(arg, "--name") == 0) {
             if (!needsValue(i, arg)) return false;
             options->displayName = argv[++i];
@@ -352,82 +330,73 @@ int runRecord(const Options& options) {
 }
 
 // ---------------------------------------------------------------------------
-// Serve mode
+// Serve mode — the console front-end to HostEngine. The windowed app
+// (src/ui/app_main.cpp) drives the same engine.
 // ---------------------------------------------------------------------------
 
-/// Everything one viewer owns. Rebuilt per session and destroyed when the
-/// phone leaves, so the next connection starts from a fresh encoder rather
-/// than mid-GOP.
-struct Session {
-    std::string id;
-    std::unique_ptr<desktophost::IScreenCapturer> capturer;
-    std::unique_ptr<desktophost::IVideoEncoder> encoder;
-    // Null when audio is off or could not start; the session is then
-    // video-only and the offer carries no audio m-line.
-    std::unique_ptr<desktophost::IAudioEncoder> audioEncoder;
-    std::unique_ptr<desktophost::IPeerConnection> peer;
-    std::unique_ptr<desktophost::IInputInjector> injector;
-    std::unique_ptr<desktophost::InputRouter> router;
-    // Same injector, separate router: keys arrive on their own ordered,
-    // reliable channel and need none of the pointer router's repair logic.
-    std::unique_ptr<desktophost::KeyboardRouter> keyboard;
-
-    // Published only once each stage is running; the capture and encoder
-    // threads read these rather than the unique_ptrs, which the session
-    // thread is still assigning.
-    std::atomic<desktophost::IVideoEncoder*> liveEncoder{nullptr};
-    std::atomic<desktophost::IAudioEncoder*> liveAudioEncoder{nullptr};
-    std::atomic<desktophost::IPeerConnection*> livePeer{nullptr};
-    // Read by libdatachannel's thread on every input message and by the main
-    // loop's deadman tick.
-    std::atomic<desktophost::InputRouter*> liveRouter{nullptr};
-    std::atomic<desktophost::KeyboardRouter*> liveKeyboard{nullptr};
-};
-
-void stopSession(const std::shared_ptr<Session>& session) {
-    if (!session) {
-        return;
-    }
-    // Unpublish first so in-flight frames stop reaching a closing encoder.
-    session->liveEncoder.store(nullptr);
-    session->liveAudioEncoder.store(nullptr);
-    session->livePeer.store(nullptr);
-    session->liveRouter.store(nullptr);
-    session->liveKeyboard.store(nullptr);
-
-    // Before the peer connection goes: no pointerUp can arrive after this, so
-    // anything still held has to be let go here or the desktop is left with a
-    // stuck mouse button and no way to hear about it. Keys first, so a held
-    // Shift is not still down when the button releases.
-    if (session->keyboard) {
-        session->keyboard->releaseAll();
-    }
-    if (session->router) {
-        session->router->releaseAll();
-    }
-
-    // Capture first: once it has returned no frame or audio callback is
-    // running, so the encoders can go.
-    if (session->capturer) {
-        session->capturer->stop();
-    }
-    if (session->encoder) {
-        session->encoder->stop();
-    }
-    if (session->audioEncoder) {
-        session->audioEncoder->stop();
-    }
-    if (session->peer) {
-        session->peer->close();
-    }
+desktophost::MediaSessionConfig mediaConfigFrom(const Options& options) {
+    desktophost::MediaSessionConfig config;
+    config.displayId = options.displayId;
+    config.maxWidth = options.maxWidth;
+    config.maxHeight = options.maxHeight;
+    config.fps = options.fps;
+    config.bitrateBps = options.bitrateBps;
+    config.showsCursor = options.showsCursor;
+    config.testPattern = options.testPattern;
+    config.stunUrl = options.stunUrl;
+    config.input = options.input;
+    config.audio = options.audio;
+    config.audioBitrateBps = options.audioBitrateBps;
+    return config;
 }
+
+/// Prints what changed since the last snapshot, so the console reads like the
+/// log it always was rather than repeating the whole state on every tick.
+class ConsoleReporter {
+public:
+    void report(const desktophost::HostState& state) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const bool signedIn = state.account.has_value();
+        if (signedIn != lastSignedIn_ ||
+            (signedIn && state.account->userId != lastUserId_)) {
+            if (signedIn) {
+                std::printf("signed in to %s's account%s%s%s\n",
+                            state.account->displayName.c_str(),
+                            state.account->email.empty() ? "" : " (",
+                            state.account->email.c_str(), state.account->email.empty() ? "" : ")");
+            }
+            lastSignedIn_ = signedIn;
+            lastUserId_ = signedIn ? state.account->userId : "";
+        }
+        if (!state.linkUrl.empty() && state.linkUrl != lastLink_) {
+            std::printf("\n  not signed in. to add this desktop to your account, open:\n"
+                        "  %s   (expires %s)\n\n",
+                        state.linkUrl.c_str(), state.linkExpiresAt.c_str());
+        }
+        lastLink_ = state.linkUrl;
+        if (!state.pairCode.empty() && state.pairCode != lastCode_) {
+            std::printf("\n  pairing code: %s   (expires %s)\n"
+                        "  enter it on a phone from another account to pair.\n\n",
+                        desktophost::formatPairCode(state.pairCode).c_str(),
+                        state.pairCodeExpiresAt.c_str());
+        }
+        lastCode_ = state.pairCode;
+    }
+
+private:
+    std::mutex mutex_;
+    bool lastSignedIn_ = false;
+    std::string lastUserId_;
+    std::string lastLink_;
+    std::string lastCode_;
+};
 
 int runServe(const Options& options) {
     desktophost::SignalingConfig signalingConfig;
     signalingConfig.url = options.signalingUrl;
     signalingConfig.displayName = options.displayName;
     signalingConfig.identityPath =
-        options.identityPath.empty() ? defaultIdentityPath() : options.identityPath;
+        options.identityPath.empty() ? desktophost::defaultIdentityPath() : options.identityPath;
 
     auto signaling = desktophost::makeSignalingClient(signalingConfig);
     if (!signaling) {
@@ -449,379 +418,30 @@ int runServe(const Options& options) {
                      "  Sessions still stream video meanwhile; they are just view-only.\n\n");
     }
 
-    std::mutex sessionMutex;
-    std::shared_ptr<Session> current;
-    std::atomic<bool> disconnected{false};
+    desktophost::HostEngineConfig engineConfig;
+    engineConfig.webUrl = options.webUrl;
+    engineConfig.displayName = options.displayName;
+    desktophost::HostEngine engine(engineConfig, std::move(signaling),
+                                   desktophost::makeMediaSessionFactory(mediaConfigFrom(options)));
 
-    // Codes expire after five minutes on the server, so the host re-issues
-    // inside that window: a host left running while you find your phone must
-    // still be pairable. Written from the signaling thread (session end) and
-    // the main loop, hence atomic.
-    constexpr auto kCodeRefresh = std::chrono::minutes(4);
-    std::atomic<std::chrono::steady_clock::time_point> nextCodeAt{
-        std::chrono::steady_clock::now() + kCodeRefresh};
+    ConsoleReporter reporter;
+    engine.setListener([&reporter](const desktophost::HostState& state) { reporter.report(state); });
 
-    // Runs on the signaling thread. Everything the session needs is built
-    // here, in dependency order: capture first (it decides the resolution),
-    // then the encoder, then the peer connection whose offer starts ICE.
-    auto startSession = [&](const std::string& sessionId, const std::string& peerDeviceId) {
-        std::printf("session %s: phone %s connected\n", sessionId.c_str(), peerDeviceId.c_str());
-
-        auto session = std::make_shared<Session>();
-        session->id = sessionId;
-        session->capturer = makeCapturer(options);
-        if (!session->capturer) {
-            std::fprintf(stderr, "no screen capture backend on this platform\n");
-            return;
-        }
-
-        // Audio encoder before capture starts, so whether to ask the
-        // capturer for audio at all is known. It is synchronous and needs
-        // nothing from capture, so there is no ordering cost.
-        if (options.audio) {
-            desktophost::AudioEncoderConfig audioConfig;
-            audioConfig.bitrateBps = options.audioBitrateBps;
-            session->audioEncoder = desktophost::makeOpusAudioEncoder(audioConfig);
-            auto audioStatus = session->audioEncoder->start(
-                [session](const desktophost::EncodedAudioFrame& frame) {
-                    if (auto* peer = session->livePeer.load()) {
-                        peer->sendAudio(frame);
-                    }
-                });
-            if (audioStatus.failed()) {
-                std::fprintf(stderr, "audio encoder failed to start, session is video-only: %s\n",
-                             audioStatus.message().c_str());
-                session->audioEncoder.reset();
-            }
-        }
-
-        desktophost::AudioCallback onAudio;
-        if (session->audioEncoder) {
-            onAudio = [session](desktophost::AudioChunk chunk) {
-                if (auto* encoder = session->liveAudioEncoder.load()) {
-                    encoder->encode(chunk);
-                }
-            };
-        }
-
-        auto captureStatus = session->capturer->start(
-            [session](desktophost::PlatformFrame frame) {
-                if (auto* encoder = session->liveEncoder.load()) {
-                    encoder->encode(std::move(frame));
-                }
-            },
-            [](const desktophost::Status& status) {
-                std::fprintf(stderr, "capture error: %s\n", status.message().c_str());
-            },
-            std::move(onAudio));
-        if (captureStatus.failed()) {
-            std::fprintf(stderr, "capture failed to start: %s\n", captureStatus.message().c_str());
-            return;
-        }
-
-        desktophost::EncoderConfig encoderConfig;
-        encoderConfig.width = session->capturer->width();
-        encoderConfig.height = session->capturer->height();
-        encoderConfig.fps = options.fps;
-        encoderConfig.bitrateBps = options.bitrateBps;
-
-        session->encoder = desktophost::makeVideoEncoder(encoderConfig);
-        if (!session->encoder) {
-            std::fprintf(stderr, "no video encoder backend on this platform\n");
-            session->capturer->stop();
-            return;
-        }
-
-        auto encoderStatus = session->encoder->start([session](
-                                                         const desktophost::EncodedFrame& frame) {
-            if (auto* peer = session->livePeer.load()) {
-                peer->sendFrame(frame);
-            }
-        });
-        if (encoderStatus.failed()) {
-            std::fprintf(stderr, "encoder failed to start: %s\n", encoderStatus.message().c_str());
-            session->capturer->stop();
-            return;
-        }
-
-        // Input is set up before the offer, because whether the offer carries
-        // an SCTP m-line at all depends on whether this side can inject: a
-        // channel the host would only ever ignore is worse than no channel,
-        // since the phone would show a live cursor that does nothing.
-        if (options.input) {
-            session->injector = desktophost::makeInputInjector(options.displayId);
-            if (!session->injector) {
-                std::fprintf(stderr, "no input backend on this platform — view-only session\n");
-            } else if (!desktophost::inputInjectionPermitted(false)) {
-                std::fprintf(stderr,
-                             "Accessibility permission missing — view-only session. Grant it in\n"
-                             "System Settings > Privacy & Security > Accessibility, then "
-                             "reconnect.\n");
-                session->injector.reset();
-            } else {
-                session->router = std::make_unique<desktophost::InputRouter>(
-                    session->injector.get());
-                session->keyboard = std::make_unique<desktophost::KeyboardRouter>(
-                    session->injector.get());
-            }
-        }
-
-        desktophost::PeerConnectionConfig peerConfig;
-        if (options.stunUrl == "none") {
-            peerConfig.iceServers.clear();
-        } else if (!options.stunUrl.empty()) {
-            peerConfig.iceServers = splitList(options.stunUrl);
-        }
-        peerConfig.bitrateKbps = options.bitrateBps / 1000;
-        peerConfig.enableAudio = session->audioEncoder != nullptr;
-        peerConfig.audioBitrateKbps = options.audioBitrateBps / 1000;
-        peerConfig.enableInputChannel = session->router != nullptr;
-        // Tells the phone which OS it is typing into, so it can swap Cmd and
-        // Ctrl before sending. The host maps by position and never remaps.
-        peerConfig.keyChannelHello =
-            desktophost::encodeHostInfo(desktophost::currentHostPlatform());
-
-        session->peer = desktophost::makePeerConnection(peerConfig);
-
-        desktophost::PeerConnectionCallbacks peerCallbacks;
-        peerCallbacks.onLocalDescription = [&signaling, sessionId](const std::string& sdp,
-                                                                   const std::string& type) {
-            if (type == "offer") {
-                signaling->sendOffer(sessionId, sdp);
-            }
-        };
-        peerCallbacks.onLocalCandidate = [&signaling, sessionId](const std::string& candidate,
-                                                                 const std::string& mid) {
-            std::printf("  ice local  > %s\n", candidate.c_str());
-            signaling->sendIceCandidate(sessionId, candidate, mid);
-        };
-        peerCallbacks.onStateChange = [session](desktophost::PeerState state) {
-            switch (state) {
-                case desktophost::PeerState::connected:
-                    std::printf("session %s: peer connected\n", session->id.c_str());
-                    // The viewer cannot decode a thing until an IDR arrives,
-                    // and the encoder emits none on its own. Everything sent
-                    // before the track opened was dropped, so ask now.
-                    if (auto* encoder = session->liveEncoder.load()) {
-                        encoder->forceKeyframe();
-                    }
-                    break;
-                case desktophost::PeerState::failed:
-                    std::fprintf(stderr, "session %s: ICE failed — no route to the phone\n",
-                                 session->id.c_str());
-                    break;
-                default:
-                    break;
-            }
-        };
-        peerCallbacks.onKeyframeRequest = [session] {
-            if (auto* encoder = session->liveEncoder.load()) {
-                encoder->forceKeyframe();
-            }
-        };
-        // Injected straight from libdatachannel's thread. CGEventPost does not
-        // block, so a worker thread in between would add a queue and a frame of
-        // latency to buy nothing; a backend that can block needs one.
-        peerCallbacks.onInputMessage = [session](std::string message) {
-            if (auto* router = session->liveRouter.load()) {
-                router->handleMessage(message, std::chrono::steady_clock::now());
-            }
-        };
-        peerCallbacks.onInputChannelClosed = [session] {
-            if (auto* router = session->liveRouter.load()) {
-                router->releaseAll();
-            }
-        };
-        peerCallbacks.onKeyMessage = [session](std::string message) {
-            if (auto* keyboard = session->liveKeyboard.load()) {
-                keyboard->handleMessage(message);
-            }
-        };
-        peerCallbacks.onKeyChannelClosed = [session] {
-            if (auto* keyboard = session->liveKeyboard.load()) {
-                keyboard->releaseAll();
-            }
-        };
-
-        if (auto status = session->peer->start(std::move(peerCallbacks)); status.failed()) {
-            std::fprintf(stderr, "transport failed to start: %s\n", status.message().c_str());
-            session->capturer->stop();
-            session->encoder->stop();
-            if (session->audioEncoder) {
-                session->audioEncoder->stop();
-            }
-            return;
-        }
-
-        session->livePeer.store(session->peer.get());
-        session->liveEncoder.store(session->encoder.get());
-        session->liveAudioEncoder.store(session->audioEncoder.get());
-        session->liveRouter.store(session->router.get());
-        session->liveKeyboard.store(session->keyboard.get());
-
-        std::shared_ptr<Session> previous;
-        {
-            std::lock_guard<std::mutex> lock(sessionMutex);
-            previous = std::move(current);
-            current = session;
-        }
-        stopSession(previous);
-
-        std::printf("session %s: streaming %dx%d, audio %s, input %s\n", sessionId.c_str(),
-                    session->capturer->width(), session->capturer->height(),
-                    session->audioEncoder ? "on" : "off",
-                    session->router ? "enabled" : "disabled");
-    };
-
-    auto withSession = [&](const std::string& sessionId, auto&& action) {
-        std::shared_ptr<Session> session;
-        {
-            std::lock_guard<std::mutex> lock(sessionMutex);
-            session = current;
-        }
-        if (session && session->id == sessionId) {
-            action(session);
-        }
-    };
-
-    desktophost::SignalingCallbacks callbacks;
-    callbacks.onRegistered = [](const std::string& deviceId) {
-        std::printf("registered with the signaling server as %s\n", deviceId.c_str());
-    };
-    callbacks.onAuthenticated = [](const std::string& deviceId) {
-        std::printf("authenticated as %s\n", deviceId.c_str());
-    };
-    callbacks.onPairCodeIssued = [](const std::string& code, const std::string& expiresAt) {
-        std::printf("\n  pairing code: %s   (expires %s)\n  enter it on the phone to pair.\n\n",
-                    code.c_str(), expiresAt.c_str());
-    };
-    callbacks.onPaired = [&](const std::string& peerDeviceId, const std::string& peerDisplayName) {
-        std::printf("paired with %s (%s)\n",
-                    peerDisplayName.empty() ? "a phone" : peerDisplayName.c_str(),
-                    peerDeviceId.c_str());
-        // The code that was just redeemed is spent. Issue the next one now, so
-        // pairing a second device never means restarting the host.
-        signaling->requestPairCode();
-    };
-    callbacks.onSessionStarted = startSession;
-    callbacks.onSdpAnswer = [&](const std::string& sessionId, const std::string& sdp) {
-        withSession(sessionId,
-                    [&](const std::shared_ptr<Session>& session) {
-                        session->peer->setRemoteDescription(sdp, "answer");
-                    });
-    };
-    callbacks.onIceCandidate = [&](const std::string& sessionId, const std::string& candidate,
-                                   const std::string& sdpMid) {
-        withSession(sessionId, [&](const std::shared_ptr<Session>& session) {
-            std::printf("  ice remote < %s\n", candidate.c_str());
-
-            // A browser hides the phone's local IP behind a random
-            // "<uuid>.local" name, which libjuice discards outright. Resolving
-            // it restores the one pair that works when both peers sit behind
-            // the same router. Resolution talks to mDNSResponder and can take
-            // a moment, and this runs on the signaling socket's thread, so it
-            // goes to a worker: the shared_ptr keeps the session alive for as
-            // long as that worker needs it.
-            if (candidate.find(".local") != std::string::npos) {
-                std::thread([session, candidate, sdpMid] {
-                    const std::optional<std::string> resolved =
-                        desktophost::resolveMdnsCandidate(candidate,
-                                                          desktophost::resolveHostAddress);
-                    if (!resolved) {
-                        std::fprintf(stderr,
-                                     "  ice remote < ^ mDNS name did not resolve; dropping this\n"
-                                     "                host candidate. Same-network pairing now\n"
-                                     "                relies on the phone reaching *our* host\n"
-                                     "                candidate.\n");
-                        return;
-                    }
-                    std::printf("  ice remote < ^ resolved to %s\n", resolved->c_str());
-                    session->peer->addRemoteCandidate(*resolved, sdpMid);
-                }).detach();
-                return;
-            }
-
-            session->peer->addRemoteCandidate(candidate, sdpMid);
-        });
-    };
-    callbacks.onPeerDisconnected = [&](const std::string& sessionId) {
-        std::printf("session %s: phone disconnected\n", sessionId.c_str());
-        std::shared_ptr<Session> session;
-        {
-            std::lock_guard<std::mutex> lock(sessionMutex);
-            if (current && current->id == sessionId) {
-                session = std::move(current);
-                current.reset();
-            }
-        }
-        stopSession(session);
-
-        // The code on screen was issued when the last phone paired and has
-        // been ageing through the whole session, so it is usually expired by
-        // now. Re-issue immediately: the next phone to pair must not wait for
-        // the refresh timer.
-        signaling->requestPairCode();
-        nextCodeAt.store(std::chrono::steady_clock::now() + kCodeRefresh);
-    };
-    callbacks.onError = [](const std::string& code, const std::string& message) {
-        std::fprintf(stderr, "signaling error: %s (%s)\n", message.c_str(), code.c_str());
-    };
-    callbacks.onClosed = [&](const desktophost::Status& status) {
-        if (status.failed()) {
-            std::fprintf(stderr, "signaling connection lost: %s\n", status.message().c_str());
-        } else {
-            std::fprintf(stderr, "signaling connection closed\n");
-        }
-        disconnected.store(true);
-    };
-
-    if (auto status = signaling->connect(std::move(callbacks)); status.failed()) {
+    // The first connection is the one failure worth exiting on: a wrong
+    // --signaling URL should say so, not retry forever. After that the engine
+    // reconnects by itself.
+    if (auto status = engine.connect(); status.failed()) {
         std::fprintf(stderr, "cannot reach the signaling server: %s\n", status.message().c_str());
         return 1;
     }
+    engine.startTimers();
 
-    // Always offer a code: pairing is idempotent on the server, and a desktop
-    // with no way to show one is a desktop no new phone can ever reach.
-    signaling->requestPairCode();
-    nextCodeAt.store(std::chrono::steady_clock::now() + kCodeRefresh);
-
-    std::printf("waiting for a paired phone (Ctrl-C to stop)\n");
-    while (!g_interrupted.load() && !disconnected.load()) {
+    std::printf("waiting for a phone (Ctrl-C to stop)\n");
+    while (!g_interrupted.load()) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
-
-        // The deadman. A live session repairs a lost pointerUp within a frame
-        // from the button mask on the next move; this is for when the samples
-        // stop altogether — the phone locked, the network dropped — and there
-        // is nothing left to repair against.
-        {
-            std::lock_guard<std::mutex> lock(sessionMutex);
-            if (current) {
-                if (auto* router = current->liveRouter.load()) {
-                    router->tick(std::chrono::steady_clock::now());
-                }
-            }
-        }
-
-        // Refreshed during a live session too. Issuing a code replaces the
-        // previous one server-side, so this is free, and it is what keeps the
-        // code valid for a second phone the moment the first one leaves.
-        if (std::chrono::steady_clock::now() < nextCodeAt.load()) {
-            continue;
-        }
-        nextCodeAt.store(std::chrono::steady_clock::now() + kCodeRefresh);
-        signaling->requestPairCode();
     }
-
-    std::shared_ptr<Session> session;
-    {
-        std::lock_guard<std::mutex> lock(sessionMutex);
-        session = std::move(current);
-        current.reset();
-    }
-    stopSession(session);
-    signaling->close();
-
-    return disconnected.load() ? 1 : 0;
+    engine.shutdown();
+    return 0;
 }
 
 }  // namespace

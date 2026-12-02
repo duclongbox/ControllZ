@@ -596,8 +596,8 @@ export function Viewer() {
             ) : state.transport === 'relayed' && overlay === null && barsVisible ? (
               <ViewerBanner>
                 <Banner tone="warn" title="Relayed connection">
-                  No direct path to {deviceName}, so media is going
-                  through the TURN relay. Capped to keep it smooth.
+                  No direct path to {deviceName}, so the stream is going through a relay. It stays
+                  encrypted between your two devices, and may respond a little slower.
                 </Banner>
               </ViewerBanner>
             ) : null}

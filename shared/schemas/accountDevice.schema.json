@@ -1,0 +1,42 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://remotehost.dev/schemas/accountDevice.schema.json",
+  "title": "AccountDevice",
+  "description": "One device in `deviceList`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "deviceId",
+    "deviceType",
+    "displayName",
+    "online",
+    "lastSeenAt",
+    "thisDevice"
+  ],
+  "properties": {
+    "deviceId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "deviceType": {
+      "$ref": "deviceType.schema.json"
+    },
+    "displayName": {
+      "type": "string"
+    },
+    "online": {
+      "type": "boolean"
+    },
+    "lastSeenAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "thisDevice": {
+      "type": "boolean",
+      "description": "True for the device that asked."
+    }
+  }
+}

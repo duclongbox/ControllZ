@@ -4,6 +4,30 @@ server:
 spring:
   application:
     name: signaling-server
+  # Durable store. Local default matches compose.yaml; production (Neon) sets
+  # SPRING_DATASOURCE_URL / _USERNAME / _PASSWORD, with ?sslmode=require on the URL.
+  datasource:
+    url: jdbc:postgresql://localhost:5432/remotehost
+    username: remotehost
+    password: remotehost
+    hikari:
+      # Pairing and identity writes are rare; a small pool is plenty, and Neon's
+      # free tier caps connections.
+      maximum-pool-size: 5
+  flyway:
+    locations: classpath:db/migration
+
+# Google sign-in. Unset means sign-in answers `signInUnavailable` and everything
+# else keeps working. The same client id goes in web-client's VITE_GOOGLE_CLIENT_ID.
+signaling:
+  auth:
+    google-client-id: ${GOOGLE_CLIENT_ID:}
+  # TURN relay (Cloudflare Realtime TURN), the fallback for networks where the
+  # two devices cannot reach each other directly. Unset means no relay: sessions
+  # are direct-only, as before. The token is a secret — environment only.
+  turn:
+    cloudflare-key-id: ${TURN_KEY_ID:}
+    cloudflare-api-token: ${TURN_KEY_API_TOKEN:}
 
 # Actuator: only the health endpoint is exposed. The hosting platform's health
 # check uses it; nothing else needs to be public.

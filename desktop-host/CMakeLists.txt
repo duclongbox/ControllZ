@@ -66,7 +66,13 @@ add_library(desktophost_core STATIC
     src/encode/opus_audio_encoder.cpp
     src/transport/peer_connection_rtc.cpp
     src/transport/mdns_candidate.cpp
+    src/transport/ice_servers.cpp
     src/signaling/signaling_client_ws.cpp
+    # The host's control plane, shared by the console and the windowed app.
+    src/app/host_engine.cpp
+    src/app/media_session.cpp
+    # JSON between the host window and the engine; pure, so it is tested here.
+    src/ui/ui_bridge.cpp
     src/input/input_protocol.cpp
     src/input/input_router.cpp
     src/input/key_codes.cpp
@@ -213,6 +219,14 @@ if(APPLE)
         COMMENT "Ad-hoc codesigning with a stable identifier (keeps the TCC grant)"
         VERBATIM
     )
+endif()
+
+# ---------------------------------------------------------------------------
+# Remote Host — the windowed app: the same engine behind a webview window and
+# a tray icon. `desktop-host` above stays as the console/headless front-end.
+# ---------------------------------------------------------------------------
+if(DESKTOPHOST_BUILD_APP)
+    include(cmake/HostApp.cmake)
 endif()
 
 enable_testing()

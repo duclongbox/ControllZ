@@ -84,6 +84,11 @@ public:
             }
         }
 
+        for (const TurnServer& turn : config_.turnServers) {
+            rtcConfig.iceServers.emplace_back(turn.host, turn.port, turn.username, turn.password,
+                                              rtc::IceServer::RelayType::TurnUdp);
+        }
+
         try {
             pc_ = std::make_shared<rtc::PeerConnection>(rtcConfig);
 

@@ -16,6 +16,7 @@ export function Screen({
   footer,
   compact = false,
   centered = false,
+  wide = false,
   className,
 }: {
   children: ReactNode
@@ -23,10 +24,12 @@ export function Screen({
   /** Tighter top padding, for screens that open with a nav bar. */
   compact?: boolean
   centered?: boolean
+  /** Use the room a laptop or desktop window gives, instead of one column. */
+  wide?: boolean
   className?: string
 }) {
   return (
-    <div className={cn(styles.screen, compact && styles.compact, className)}>
+    <div className={cn(styles.screen, compact && styles.compact, wide && styles.wide, className)}>
       <div className={cn(styles.body, centered && styles.centered)}>{children}</div>
       {footer ? <div className={styles.footer}>{footer}</div> : null}
     </div>

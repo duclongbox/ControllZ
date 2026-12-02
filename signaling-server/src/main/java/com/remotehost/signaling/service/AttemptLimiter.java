@@ -14,8 +14,9 @@ import org.springframework.stereotype.Component;
  * A small sliding-window attempt limiter.
  *
  * <p>
- * Exists for one specific reason: a 6-digit pairing code is only a million possibilities, which an
- * unthrottled attacker exhausts quickly. Limiting submissions per source turns that into a
+ * Exists for one specific reason: any pairing code space is finite and a code is not
+ * bound to one desktop, so an unthrottled attacker guessing against every outstanding code at once
+ * eventually lands one. Limiting submissions per source turns that into a
  * non-attack. Not a general-purpose rate limiter — good enough at this traffic, and it lives in
  * memory like everything else ephemeral.
  */

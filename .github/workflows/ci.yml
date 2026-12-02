@@ -33,6 +33,32 @@ jobs:
         working-directory: web-client
         run: npm run build
 
+  # The host window's UI. It is also built by the desktop-host jobs below
+  # (CMake runs `npm ci && npm run build` and embeds the result), but lint and
+  # tests only run here.
+  desktop-host-ui:
+    name: desktop-host/ui
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop-host/ui/package-lock.json
+      - name: Install
+        working-directory: desktop-host/ui
+        run: npm ci
+      - name: Lint
+        working-directory: desktop-host/ui
+        run: npm run lint
+      - name: Unit tests
+        working-directory: desktop-host/ui
+        run: npm run test
+      - name: Build
+        working-directory: desktop-host/ui
+        run: npm run build
+
   signaling-server:
     name: signaling-server
     runs-on: ubuntu-latest
@@ -55,6 +81,12 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      # The build embeds desktop-host/ui, which CMake builds with npm.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop-host/ui/package-lock.json
       - name: Install build dependencies
         run: brew install ninja pkg-config openssl@3
       # A cold libdatachannel clone + build is minutes per run, and it's the
@@ -85,6 +117,12 @@ jobs:
       VCPKG_ROOT: C:/vcpkg
     steps:
       - uses: actions/checkout@v4
+      # The build embeds desktop-host/ui, which CMake builds with npm.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop-host/ui/package-lock.json
       # Same reasoning as the macOS job's cache, plus OpenSSL: vcpkg's manifest
       # mode builds it into vcpkg_installed/, which takes minutes cold.
       - name: Cache FetchContent and vcpkg dependencies
