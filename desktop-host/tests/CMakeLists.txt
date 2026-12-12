@@ -29,6 +29,9 @@ add_executable(desktophost_tests
     # timers, reconnects and session lifecycle, with time driven by the test.
     host_engine_test.cpp
     ui_bridge_test.cpp
+    # The console-close handshake: what keeps a mouse button from being left
+    # down when the host window is closed instead of Ctrl-C'd.
+    shutdown_gate_test.cpp
 )
 
 # Exercises the real platform encoder (VideoToolbox / Media Foundation) against
