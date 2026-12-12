@@ -18,7 +18,9 @@ set(_ui_dir "${CMAKE_CURRENT_SOURCE_DIR}/ui")
 set(_ui_html "${_ui_dir}/dist/index.html")
 set(_ui_cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/ui_html.cpp")
 
-find_program(DESKTOPHOST_NPM NAMES npm npm.cmd)
+# npm.cmd first: on Windows the install also ships an extensionless `npm`
+# shell script, which find_program would pick and CreateProcess cannot run.
+find_program(DESKTOPHOST_NPM NAMES npm.cmd npm)
 option(DESKTOPHOST_BUILD_UI "Build the host UI with npm and embed it" ON)
 
 if(DESKTOPHOST_BUILD_UI AND DESKTOPHOST_NPM AND EXISTS "${_ui_dir}/package.json")
@@ -31,7 +33,13 @@ if(DESKTOPHOST_BUILD_UI AND DESKTOPHOST_NPM AND EXISTS "${_ui_dir}/package.json"
     # directory npm was found in — where node lives too — goes first.
     get_filename_component(_npm_dir "${DESKTOPHOST_NPM}" DIRECTORY)
     if(WIN32)
-        set(_ui_path "${_npm_dir};$ENV{PATH}")
+        # Forward slashes throughout. A PATH entry ending in a backslash
+        # (Windows ships one: ...\WindowsPowerShell\v1.0\) lands right before
+        # a closing quote in the generated command line, where `\"` reads as
+        # an escaped quote: the rest of the line, npm included, is swallowed
+        # into PATH and the build fails with "no such file or directory".
+        file(TO_CMAKE_PATH "$ENV{PATH}" _env_path)
+        set(_ui_path "${_npm_dir};${_env_path}")
         string(REPLACE ";" "\\;" _ui_path "${_ui_path}")
     else()
         set(_ui_path "${_npm_dir}:$ENV{PATH}")
