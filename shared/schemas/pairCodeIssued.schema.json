@@ -12,8 +12,8 @@
     },
     "code": {
       "type": "string",
-      "pattern": "^[0-9]{6}$",
-      "description": "Six digits, zero-padded. Single-use and short-lived; a million-value space is only safe because redemption is attempt-limited per source IP."
+      "pattern": "^[2-9A-HJKMNP-Z]{8}$",
+      "description": "Eight characters from 23456789ABCDEFGHJKMNPQRSTUVWXYZ (no 0 O 1 I L), sent without a separator; clients display it as XXXX-XXXX. Single-use and short-lived, and redemption is attempt-limited per source IP."
     },
     "expiresAt": {
       "type": "string",

@@ -37,19 +37,34 @@ Mirrors the sealed `SignalingMessage` hierarchy in
 | `connectRequest` | `targetDeviceId` | authenticated phone |
 | `endSession` | `sessionId` | a participant in that session |
 | `heartbeat` | — | authenticated device |
+| `authNonceRequest` | — | authenticated device |
+| `signInWithGoogle` | `idToken` | authenticated device; token's `nonce` from `authNonce` |
+| `listDevices` | — | signed-in device |
+| `removeDevice` | `deviceId` | signed-in device; removing yourself is signing out |
+| `linkRequestCreate` | — | authenticated desktop |
+| `linkRequestLookup` | `token` | signed-in device |
+| `linkRequestApprove` | `token` | signed-in device |
 
 **Server → client**
 
 | Type | Fields | Notes |
 |---|---|---|
-| `registered` | `deviceId, credential, deviceType` | the only time `credential` is ever sent |
-| `authenticated` | `deviceId, deviceType` | |
-| `pairCodeIssued` | `code, expiresAt` | six digits, 5-minute TTL, single use |
+| `registered` | `deviceId, credential, deviceType, account` | the only time `credential` is ever sent; `account` is always null here |
+| `authenticated` | `deviceId, deviceType, account` | `account` null until signed in |
+| `pairCodeIssued` | `code, expiresAt` | 8 chars, no look-alikes, shown `XXXX-XXXX`; 5-minute TTL, single use |
 | `pairedConfirmed` | `pairingId, peerDeviceId, peerDisplayName` | sent to both sides |
 | `connectRejected` | `reason` | `notPaired` \| `desktopOffline` \| `alreadyInSession` |
-| `sessionStarted` | `sessionId, peerDeviceId, role` | sent to the desktop first — it is the offerer |
+| `sessionStarted` | `sessionId, peerDeviceId, role, iceServers?` | sent to the desktop first — it is the offerer; `iceServers` is the session's short-lived TURN relay list, null when no relay is configured |
 | `peerDisconnected` | `sessionId` | |
 | `heartbeatAck` | `serverTime` | |
+| `authNonce` | `nonce, expiresAt` | single use, bound to the asking device, 10 min |
+| `signedIn` | `account` | |
+| `deviceList` | `devices[]` (`accountDevice`) | |
+| `deviceRemoved` | `deviceId` | to the requester, and to the removed device before it is disconnected |
+| `linkRequestIssued` | `token, expiresAt` | desktop opens `<web-client>/link?req=<token>`; single use, 10 min |
+| `linkRequestInfo` | `token, desktopDisplayName, expiresAt` | |
+| `linkApproved` | `deviceId, displayName` | to the approver |
+| `accountLinked` | `account` | to the desktop that was just added |
 | `error` | `code, message` | protocol faults only; branch on `code` |
 
 **Relayed verbatim between peers** — the server never parses these
@@ -66,8 +81,10 @@ is offline" differently.
 
 ### What the error codes deliberately do not tell you
 
-`notPaired` covers unknown device, never-paired device and revoked pairing
-alike, and `invalidCredential` covers unknown device and wrong secret alike.
+`notPaired` covers unknown device, never-paired device, revoked pairing and a
+device in another account alike, `unknownDevice` covers a device that does not
+exist and one in someone else's account, `invalidIdToken` covers every reason
+a Google token is refused, and `invalidCredential` covers unknown device and wrong secret alike.
 That is not laziness — distinguishing them would turn either message into an
 oracle for enumerating which deviceIds exist (system-design.md §2.5). Clients
 must not try to infer the difference.

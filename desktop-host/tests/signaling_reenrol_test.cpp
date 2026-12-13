@@ -15,6 +15,7 @@
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "desktophost/signaling/signaling_client.h"
@@ -225,6 +226,126 @@ TEST_CASE("a second refusal is reported rather than retried", "[signaling]") {
     CHECK(contains(status.message(), "invalidCredential"));
     // Exactly two: authenticate, then the single re-registration.
     CHECK(server.messageCount() == 2);
+
+    client->close();
+}
+
+// Accounts. The desktop learns whether it is signed in from the handshake and
+// again when someone approves its link request; everything the host UI shows
+// about the account comes through these callbacks.
+TEST_CASE("the account arrives with the handshake and again when linked", "[signaling]") {
+    FakeServer server;
+    TempIdentity identity(R"({"deviceId":"ca363bdc-b11d-4cc9-b57f-246e8931d49d",
+                              "credential":"secret"})");
+
+    SignalingConfig config;
+    config.url = server.url();
+    config.identityPath = identity.path();
+    auto client = makeSignalingClient(config);
+
+    std::mutex mutex;
+    std::condition_variable changed;
+    std::vector<std::optional<AccountInfo>> accounts;
+    std::string linkToken;
+    SignalingCallbacks callbacks;
+    callbacks.onAccountChanged = [&](const std::optional<AccountInfo>& account) {
+        std::lock_guard<std::mutex> lock(mutex);
+        accounts.push_back(account);
+        changed.notify_all();
+    };
+    callbacks.onLinkRequestIssued = [&](const std::string& token, const std::string&) {
+        std::lock_guard<std::mutex> lock(mutex);
+        linkToken = token;
+        changed.notify_all();
+    };
+
+    std::thread serverSide([&] {
+        server.awaitMessage(1);
+        server.send(R"({"type":"authenticated","deviceId":"ca363bdc-b11d-4cc9-b57f-246e8931d49d",)"
+                    R"("deviceType":"desktop","account":null})");
+    });
+    REQUIRE(client->connect(std::move(callbacks)).ok());
+    serverSide.join();
+
+    client->requestLinkRequest();
+    CHECK(contains(server.awaitMessage(2), "\"type\":\"linkRequestCreate\""));
+    server.send(R"({"type":"linkRequestIssued","token":"AAAAAAAAAAAAAAAAAAAAAA",)"
+                R"("expiresAt":"2026-01-01T00:10:00Z"})");
+    server.send(R"({"type":"accountLinked","account":{"userId":"u-1",)"
+                R"("displayName":"Alice","email":null}})");
+
+    std::unique_lock<std::mutex> lock(mutex);
+    REQUIRE(changed.wait_for(lock, 5s, [&] { return accounts.size() == 2 && !linkToken.empty(); }));
+    CHECK_FALSE(accounts[0].has_value());
+    REQUIRE(accounts[1].has_value());
+    CHECK(accounts[1]->userId == "u-1");
+    CHECK(accounts[1]->displayName == "Alice");
+    CHECK(accounts[1]->email.empty());
+    CHECK(linkToken == "AAAAAAAAAAAAAAAAAAAAAA");
+    lock.unlock();
+
+    client->close();
+}
+
+TEST_CASE("the account's devices are listed and removed", "[signaling]") {
+    FakeServer server;
+    TempIdentity identity(R"({"deviceId":"ca363bdc-b11d-4cc9-b57f-246e8931d49d",
+                              "credential":"secret"})");
+
+    SignalingConfig config;
+    config.url = server.url();
+    config.identityPath = identity.path();
+    auto client = makeSignalingClient(config);
+
+    std::mutex mutex;
+    std::condition_variable changed;
+    std::vector<AccountDevice> devices;
+    std::string removed;
+    SignalingCallbacks callbacks;
+    callbacks.onDeviceList = [&](const std::vector<AccountDevice>& list) {
+        std::lock_guard<std::mutex> lock(mutex);
+        devices = list;
+        changed.notify_all();
+    };
+    callbacks.onDeviceRemoved = [&](const std::string& deviceId) {
+        std::lock_guard<std::mutex> lock(mutex);
+        removed = deviceId;
+        changed.notify_all();
+    };
+
+    std::thread serverSide([&] {
+        server.awaitMessage(1);
+        server.send(R"({"type":"authenticated","deviceId":"ca363bdc-b11d-4cc9-b57f-246e8931d49d",)"
+                    R"("deviceType":"desktop","account":{"userId":"u-1","displayName":"Alice",)"
+                    R"("email":"alice@example.com"}})");
+    });
+    REQUIRE(client->connect(std::move(callbacks)).ok());
+    serverSide.join();
+
+    client->requestDeviceList();
+    CHECK(contains(server.awaitMessage(2), "\"type\":\"listDevices\""));
+    server.send(R"({"type":"deviceList","devices":[)"
+                R"({"deviceId":"d-1","deviceType":"desktop","displayName":"Studio Mac",)"
+                R"("online":true,"lastSeenAt":null,"thisDevice":true},)"
+                R"({"deviceId":"p-1","deviceType":"phone","displayName":"Pixel",)"
+                R"("online":false,"lastSeenAt":"2026-01-01T00:00:00Z","thisDevice":false}]})");
+
+    client->removeDevice("p-1");
+    const std::string removal = server.awaitMessage(3);
+    CHECK(contains(removal, "\"type\":\"removeDevice\""));
+    CHECK(contains(removal, "\"deviceId\":\"p-1\""));
+    server.send(R"({"type":"deviceRemoved","deviceId":"p-1"})");
+
+    std::unique_lock<std::mutex> lock(mutex);
+    REQUIRE(changed.wait_for(lock, 5s, [&] { return devices.size() == 2 && !removed.empty(); }));
+    CHECK(devices[0].displayName == "Studio Mac");
+    CHECK(devices[0].thisDevice);
+    CHECK(devices[0].online);
+    CHECK(devices[0].lastSeenAt.empty());
+    CHECK(devices[1].deviceType == "phone");
+    CHECK(devices[1].lastSeenAt == "2026-01-01T00:00:00Z");
+    CHECK(removed == "p-1");
+    lock.unlock();
 
     client->close();
 }

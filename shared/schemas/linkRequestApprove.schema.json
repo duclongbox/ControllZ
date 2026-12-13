@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://remotehost.dev/schemas/linkRequestApprove.schema.json",
+  "title": "LinkRequestApprove",
+  "description": "Client -> server. A signed-in device adds the desktop behind a link request to its own account. Single use. Replies `linkApproved`; the desktop gets `accountLinked`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "token"
+  ],
+  "properties": {
+    "type": {
+      "const": "linkRequestApprove"
+    },
+    "token": {
+      "type": "string"
+    }
+  }
+}

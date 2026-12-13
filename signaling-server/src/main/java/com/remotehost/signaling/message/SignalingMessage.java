@@ -1,11 +1,14 @@
 package com.remotehost.signaling.message;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.remotehost.signaling.domain.DeviceType;
+import com.remotehost.signaling.domain.User;
+import com.remotehost.signaling.ice.IceServer;
 
 /**
  * The complete signaling message catalog.
@@ -31,6 +34,13 @@ import com.remotehost.signaling.domain.DeviceType;
         @JsonSubTypes.Type(value = SignalingMessage.ConnectRequest.class, name = "connectRequest"),
         @JsonSubTypes.Type(value = SignalingMessage.EndSession.class, name = "endSession"),
         @JsonSubTypes.Type(value = SignalingMessage.Heartbeat.class, name = "heartbeat"),
+        @JsonSubTypes.Type(value = SignalingMessage.AuthNonceRequest.class, name = "authNonceRequest"),
+        @JsonSubTypes.Type(value = SignalingMessage.SignInWithGoogle.class, name = "signInWithGoogle"),
+        @JsonSubTypes.Type(value = SignalingMessage.ListDevices.class, name = "listDevices"),
+        @JsonSubTypes.Type(value = SignalingMessage.RemoveDevice.class, name = "removeDevice"),
+        @JsonSubTypes.Type(value = SignalingMessage.LinkRequestCreate.class, name = "linkRequestCreate"),
+        @JsonSubTypes.Type(value = SignalingMessage.LinkRequestLookup.class, name = "linkRequestLookup"),
+        @JsonSubTypes.Type(value = SignalingMessage.LinkRequestApprove.class, name = "linkRequestApprove"),
         // server -> client
         @JsonSubTypes.Type(value = SignalingMessage.Registered.class, name = "registered"),
         @JsonSubTypes.Type(value = SignalingMessage.Authenticated.class, name = "authenticated"),
@@ -40,6 +50,14 @@ import com.remotehost.signaling.domain.DeviceType;
         @JsonSubTypes.Type(value = SignalingMessage.SessionStarted.class, name = "sessionStarted"),
         @JsonSubTypes.Type(value = SignalingMessage.PeerDisconnected.class, name = "peerDisconnected"),
         @JsonSubTypes.Type(value = SignalingMessage.HeartbeatAck.class, name = "heartbeatAck"),
+        @JsonSubTypes.Type(value = SignalingMessage.AuthNonce.class, name = "authNonce"),
+        @JsonSubTypes.Type(value = SignalingMessage.SignedIn.class, name = "signedIn"),
+        @JsonSubTypes.Type(value = SignalingMessage.DeviceList.class, name = "deviceList"),
+        @JsonSubTypes.Type(value = SignalingMessage.DeviceRemoved.class, name = "deviceRemoved"),
+        @JsonSubTypes.Type(value = SignalingMessage.LinkRequestIssued.class, name = "linkRequestIssued"),
+        @JsonSubTypes.Type(value = SignalingMessage.LinkRequestInfo.class, name = "linkRequestInfo"),
+        @JsonSubTypes.Type(value = SignalingMessage.LinkApproved.class, name = "linkApproved"),
+        @JsonSubTypes.Type(value = SignalingMessage.AccountLinked.class, name = "accountLinked"),
         @JsonSubTypes.Type(value = SignalingMessage.ErrorMessage.class, name = "error"),
         // both directions
         @JsonSubTypes.Type(value = SignalingMessage.SdpOffer.class, name = "sdpOffer"),
@@ -59,7 +77,7 @@ public sealed interface SignalingMessage {
     record Authenticate(UUID deviceId, String credential) implements SignalingMessage {
     }
 
-    /** Desktop asks for a 6-digit code to display for first-time pairing. */
+    /** Desktop asks for an 8-character code to display for first-time pairing. */
     record PairCodeRequest() implements SignalingMessage {
     }
 
@@ -79,15 +97,41 @@ public sealed interface SignalingMessage {
     record Heartbeat() implements SignalingMessage {
     }
 
+    /** A single-use nonce for Google Identity Services, bound to the asking device. */
+    record AuthNonceRequest() implements SignalingMessage {
+    }
+
+    record SignInWithGoogle(String idToken) implements SignalingMessage {
+    }
+
+    /** Every device in the caller's account. */
+    record ListDevices() implements SignalingMessage {
+    }
+
+    /** Removes (deletes) a device from the caller's account; removing yourself is signing out. */
+    record RemoveDevice(UUID deviceId) implements SignalingMessage {
+    }
+
+    /** A desktop asks for a token to open {@code /link?req=} with in the system browser. */
+    record LinkRequestCreate() implements SignalingMessage {
+    }
+
+    record LinkRequestLookup(String token) implements SignalingMessage {
+    }
+
+    record LinkRequestApprove(String token) implements SignalingMessage {
+    }
+
     // ---------------------------------------------------------------- server -> client
 
     /** Reply to {@code register}. {@code credential} is never retrievable again. */
-    record Registered(UUID deviceId, String credential, DeviceType deviceType)
+    record Registered(UUID deviceId, String credential, DeviceType deviceType, Account account)
             implements
                 SignalingMessage {
     }
 
-    record Authenticated(UUID deviceId, DeviceType deviceType) implements SignalingMessage {
+    /** {@code account} is null until the device is signed in. */
+    record Authenticated(UUID deviceId, DeviceType deviceType, Account account) implements SignalingMessage {
     }
 
     record PairCodeIssued(String code, Instant expiresAt) implements SignalingMessage {
@@ -106,8 +150,12 @@ public sealed interface SignalingMessage {
     record ConnectRejected(String reason) implements SignalingMessage {
     }
 
-    /** Both peers receive this; {@code role} tells each one which side it is. */
-    record SessionStarted(UUID sessionId, UUID peerDeviceId, DeviceType role)
+    /**
+     * Both peers receive this; {@code role} tells each one which side it is. {@code iceServers} is
+     * the session's TURN relay list with its short-lived credentials, or null when no relay is
+     * configured.
+     */
+    record SessionStarted(UUID sessionId, UUID peerDeviceId, DeviceType role, List<IceServer> iceServers)
             implements
                 SignalingMessage {
     }
@@ -119,6 +167,53 @@ public sealed interface SignalingMessage {
     }
 
     record ErrorMessage(String code, String message) implements SignalingMessage {
+    }
+
+    record AuthNonce(String nonce, Instant expiresAt) implements SignalingMessage {
+    }
+
+    record SignedIn(Account account) implements SignalingMessage {
+    }
+
+    record DeviceList(List<AccountDevice> devices) implements SignalingMessage {
+    }
+
+    /** To the requester once a device is gone, and to that device just before it is disconnected. */
+    record DeviceRemoved(UUID deviceId) implements SignalingMessage {
+    }
+
+    record LinkRequestIssued(String token, Instant expiresAt) implements SignalingMessage {
+    }
+
+    record LinkRequestInfo(String token, String desktopDisplayName, Instant expiresAt)
+            implements
+                SignalingMessage {
+    }
+
+    record LinkApproved(UUID deviceId, String displayName) implements SignalingMessage {
+    }
+
+    /** To a desktop whose link request was approved: it is signed in from now on. */
+    record AccountLinked(Account account) implements SignalingMessage {
+    }
+
+    // ---------------------------------------------------------------- payload shapes
+
+    /** {@code shared/schemas/account.schema.json}. */
+    record Account(UUID userId, String displayName, String email) {
+        public static Account of(User user) {
+            return user == null ? null : new Account(user.id(), user.displayName(), user.email());
+        }
+    }
+
+    /** {@code shared/schemas/accountDevice.schema.json}. */
+    record AccountDevice(
+            UUID deviceId,
+            DeviceType deviceType,
+            String displayName,
+            boolean online,
+            Instant lastSeenAt,
+            boolean thisDevice) {
     }
 
     // ---------------------------------------------------------------- both directions

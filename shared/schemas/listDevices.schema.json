@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://remotehost.dev/schemas/listDevices.schema.json",
+  "title": "ListDevices",
+  "description": "Client -> server. Every device in the caller's account. Requires a signed-in device; otherwise `error` with `notSignedIn`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type"
+  ],
+  "properties": {
+    "type": {
+      "const": "listDevices"
+    }
+  }
+}

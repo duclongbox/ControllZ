@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://remotehost.dev/schemas/linkRequestInfo.schema.json",
+  "title": "LinkRequestInfo",
+  "description": "Server -> client. Reply to `linkRequestLookup`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "token",
+    "desktopDisplayName",
+    "expiresAt"
+  ],
+  "properties": {
+    "type": {
+      "const": "linkRequestInfo"
+    },
+    "token": {
+      "type": "string"
+    },
+    "desktopDisplayName": {
+      "type": "string"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 UTC."
+    }
+  }
+}

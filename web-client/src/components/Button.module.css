@@ -5,16 +5,26 @@
   gap: var(--space-sm);
   min-height: var(--size-control-lg);
   padding: 0 var(--space-lg);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   border: 1px solid transparent;
   font-family: var(--font-ui);
   font-size: var(--type-size-base);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 20px;
   white-space: nowrap;
   transition:
     background var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out);
+    border-color var(--duration-fast) var(--ease-out),
+    translate var(--duration-fast) var(--ease-out),
+    filter var(--duration-fast) var(--ease-out);
+}
+
+/* A small lift on hover — pointer devices only, so a tap never sticks it. */
+@media (hover: hover) {
+  .button:hover:not(:disabled) {
+    translate: 0 -1px;
+    filter: brightness(1.1);
+  }
 }
 
 .full {
@@ -68,7 +78,7 @@
   width: 18px;
   height: 18px;
   border-radius: var(--radius-full);
-  border: 2px solid rgb(255 255 255 / 0.3);
+  border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
   border-top-color: currentColor;
   animation: spin 700ms linear infinite;
 }

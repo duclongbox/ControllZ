@@ -45,7 +45,8 @@ public class DeviceService {
                 hasher.hash(credential),
                 sanitizeDisplayName(displayName, deviceType),
                 clock.instant(),
-                clock.instant());
+                clock.instant(),
+                null);
         return new Enrollment(devices.save(device), credential);
     }
 

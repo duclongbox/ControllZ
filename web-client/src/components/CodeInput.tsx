@@ -1,16 +1,18 @@
-import { useId, useRef } from 'react'
+import { Fragment, useId, useRef } from 'react'
 import { cn } from '../lib/cn'
+import { normalisePairCode, PAIR_CODE_LENGTH as LENGTH } from '../lib/pairCode'
 import styles from './CodeInput.module.css'
 
-const LENGTH = 6
-
 /**
- * Six-digit first-time pairing code entry (`pairCodeSubmit`).
+ * Eight-character first-time pairing code entry (`pairCodeSubmit`), drawn as
+ * two groups of four to match the desktop's `XXXX-XXXX`.
  *
- * A single real `<input>` sits invisibly over the cells so the numeric keypad,
- * paste and one-time-code autofill all behave; the cells are only a rendering
- * of its value. Submits automatically on the sixth digit — nobody should have
- * to reach for a Confirm button under a five-minute expiry.
+ * A single real `<input>` sits invisibly over the cells so the keyboard, paste
+ * and one-time-code autofill all behave; the cells are only a rendering of its
+ * value. Lowercase is uppercased and the dash or anything outside the code
+ * alphabet is dropped, so pasting `abcd-2345` just works. Submits
+ * automatically on the eighth character — nobody should have to reach for a
+ * Confirm button under a five-minute expiry.
  */
 export function CodeInput({
   value,
@@ -34,9 +36,9 @@ export function CodeInput({
   const focusIndex = Math.min(value.length, LENGTH - 1)
 
   function handleChange(raw: string) {
-    const digits = raw.replace(/\D/g, '').slice(0, LENGTH)
-    onChange(digits)
-    if (digits.length === LENGTH) onComplete?.(digits)
+    const code = normalisePairCode(raw)
+    onChange(code)
+    if (code.length === LENGTH) onComplete?.(code)
   }
 
   return (
@@ -46,17 +48,19 @@ export function CodeInput({
           const char = value[i]
           const focused = !disabled && !invalid && i === focusIndex && value.length < LENGTH
           return (
-            <div
-              key={i}
-              className={cn(
-                styles.cell,
-                char && styles.filled,
-                focused && styles.focused,
-                invalid && styles.error,
-              )}
-            >
-              {char ?? (focused ? <span className={styles.caret} /> : null)}
-            </div>
+            <Fragment key={i}>
+              {i === LENGTH / 2 ? <div className={styles.separator}>–</div> : null}
+              <div
+                className={cn(
+                  styles.cell,
+                  char && styles.filled,
+                  focused && styles.focused,
+                  invalid && styles.error,
+                )}
+              >
+                {char ?? (focused ? <span className={styles.caret} /> : null)}
+              </div>
+            </Fragment>
           )
         })}
       </div>
@@ -65,10 +69,11 @@ export function CodeInput({
         id={id}
         className={styles.input}
         type="text"
-        inputMode="numeric"
+        inputMode="text"
         autoComplete="one-time-code"
-        pattern="\d*"
-        maxLength={LENGTH}
+        autoCapitalize="characters"
+        autoCorrect="off"
+        spellCheck={false}
         aria-label={label}
         aria-invalid={invalid}
         disabled={disabled}

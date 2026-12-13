@@ -51,10 +51,10 @@ class PairingCodeStoreTest {
     }
 
     @Test
-    void issuesSixDigitCode() {
+    void issuesEightCharacterCodeFromTheUnambiguousAlphabet() {
         PairingCodeStore.Entry entry = store.issue(UUID.randomUUID());
 
-        assertThat(entry.code()).hasSize(6).containsOnlyDigits();
+        assertThat(entry.code()).hasSize(8).matches("[" + PairingCodeStore.ALPHABET + "]{8}");
         assertThat(entry.expiresAt()).isEqualTo(clock.instant().plus(PairingCodeStore.TTL));
     }
 
@@ -88,8 +88,27 @@ class PairingCodeStoreTest {
 
     @Test
     void unknownCodeIsRejected() {
-        assertThat(store.consume("000000")).isEmpty();
+        assertThat(store.consume("ABCD2345")).isEmpty();
         assertThat(store.consume(null)).isEmpty();
+    }
+
+    @Test
+    void acceptsTheDisplayedFormLowercaseAndSpaced() {
+        PairingCodeStore.Entry entry = store.issue(UUID.randomUUID());
+        String code = entry.code();
+        String typed = " " + code.substring(0, 4).toLowerCase() + "-" + code.substring(4) + " ";
+
+        assertThat(store.consume(typed)).contains(entry);
+    }
+
+    @Test
+    void normaliseRejectsMalformedCodes() {
+        assertThat(PairingCodeStore.normalise("ABCD234")).isNull(); // too short
+        assertThat(PairingCodeStore.normalise("ABCD23456")).isNull(); // too long
+        assertThat(PairingCodeStore.normalise("ABCD2340")).isNull(); // 0 is not in the alphabet
+        assertThat(PairingCodeStore.normalise("ABCDI234")).isNull(); // nor is I
+        assertThat(PairingCodeStore.normalise("418902")).isNull(); // the old six-digit form
+        assertThat(PairingCodeStore.normalise("abcd-2345")).isEqualTo("ABCD2345");
     }
 
     @Test

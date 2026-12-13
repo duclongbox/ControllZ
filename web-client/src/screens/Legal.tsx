@@ -52,8 +52,14 @@ remotehost.prefs        your settings on this screen`}</Code>
         <P>
           A public STUN server (<code>stun.l.google.com</code>) is asked what this phone's public
           address looks like from outside. That request necessarily reveals this phone's IP address
-          to that server. It carries nothing else, and no relay is used yet, so when no direct path
-          can be found the session simply fails rather than routing through anyone.
+          to that server. It carries nothing else.
+        </P>
+        <P>
+          When the two devices cannot reach each other directly — some mobile and office networks
+          — the session goes through a relay run by Cloudflare. The relay sees both devices' IP
+          addresses and passes along the stream, which stays encrypted between your two devices: the
+          relay cannot see the screen, hear the sound or read what you type. The viewer says
+          “Relayed” whenever this is happening.
         </P>
       </Section>
 
@@ -94,7 +100,7 @@ export function Security() {
       <Section heading="Pairing">
         <Bullets
           items={[
-            'The six-digit code is shown only on the computer, is good for one use, and expires five minutes after it appears.',
+            'The pairing code is shown only on the computer, is good for one use, and expires five minutes after it appears.',
             'Repeated wrong codes are refused and then rate-limited, so a code cannot be guessed at speed.',
             'A successful pairing gives this phone a credential. Later sessions use that, so a code is never reused or re-shown.',
           ]}

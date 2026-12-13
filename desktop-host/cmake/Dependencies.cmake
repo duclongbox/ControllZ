@@ -73,6 +73,41 @@ FetchContent_Declare(
     GIT_SHALLOW TRUE
 )
 
+# ---------------------------------------------------------------------------
+# webview — the host window (src/ui/app_main.cpp).
+#
+# A thin wrapper over the OS's own web view (WKWebView, WebView2), so the
+# window is a web page and the installer carries no browser engine. Used
+# header-only. It draws the control-plane UI and nothing else: it never sees
+# a frame, so the GPU-resident capture path (CLAUDE.md) is unaffected.
+# Windows also needs the WebView2 SDK headers, which webview's own CMake
+# fetches (the runtime itself ships with Windows 11 and current Windows 10).
+# ---------------------------------------------------------------------------
+if(APPLE OR WIN32)
+    option(DESKTOPHOST_BUILD_APP "Build the windowed host app" ON)
+else()
+    set(DESKTOPHOST_BUILD_APP OFF)
+endif()
+
+if(DESKTOPHOST_BUILD_APP)
+    set(WEBVIEW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(WEBVIEW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(WEBVIEW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+    set(WEBVIEW_INSTALL_DOCS OFF CACHE BOOL "" FORCE)
+    set(WEBVIEW_INSTALL_TARGETS OFF CACHE BOOL "" FORCE)
+    set(WEBVIEW_BUILD_SHARED_LIBRARY OFF CACHE BOOL "" FORCE)
+    set(WEBVIEW_BUILD_STATIC_LIBRARY OFF CACHE BOOL "" FORCE)
+    set(WEBVIEW_ENABLE_CHECKS OFF CACHE BOOL "" FORCE)
+    set(WEBVIEW_ENABLE_PACKAGING OFF CACHE BOOL "" FORCE)
+
+    FetchContent_Declare(
+        webview
+        GIT_REPOSITORY https://github.com/webview/webview.git
+        GIT_TAG 0.12.0
+        GIT_SHALLOW TRUE
+    )
+endif()
+
 FetchContent_MakeAvailable(libdatachannel)
 
 # libdatachannel declares option(BUILD_SHARED_LIBS ... ON), which lands in the
@@ -83,3 +118,6 @@ FetchContent_MakeAvailable(libdatachannel)
 # the cache entry for everything declared below.
 set(BUILD_SHARED_LIBS OFF)
 FetchContent_MakeAvailable(Catch2 nlohmann_json opus)
+if(DESKTOPHOST_BUILD_APP)
+    FetchContent_MakeAvailable(webview)
+endif()

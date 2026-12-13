@@ -8,6 +8,7 @@
 #include "desktophost/encode/audio_encoder.h"
 #include "desktophost/encode/encoded_frame.h"
 #include "desktophost/status.h"
+#include "desktophost/transport/ice_servers.h"
 
 namespace desktophost {
 
@@ -22,16 +23,19 @@ struct PeerConnectionConfig {
     /// number of public hotspots while that same host answers on :3478.
     /// Listing several vendors also survives any one of them going down.
     ///
-    /// Still unsolved: a network that blocks UDP wholesale, and a pair where
-    /// either side is behind a symmetric NAT. Both need a TURN relay, which
-    /// is not implemented — no TURN credentials are issued by the signaling
-    /// server yet, so those sessions fail rather than relaying. See
-    /// docs/system-design.md §2.2.
+    /// STUN alone cannot connect a pair where either side is behind a
+    /// symmetric NAT, or a network that blocks UDP wholesale. Those need the
+    /// TURN relay in `turnServers` below.
     std::vector<std::string> iceServers = {
         "stun:stun.cloudflare.com:3478",
         "stun:stun.l.google.com:3478",
         "stun:global.stun.twilio.com:3478",
     };
+
+    /// The session's TURN relay, issued by the signaling server in
+    /// `sessionStarted` (see ice_servers.h). Empty means direct-only. ICE
+    /// still prefers a direct route and uses the relay only when none works.
+    std::vector<TurnServer> turnServers;
 
     /// Dynamic payload type carried in the offer for H.264.
     int payloadType = 96;

@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '../components/Button'
 import { Icon } from '../components/Icon'
 import type { IconName } from '../components/Icon'
-import { StatChip } from '../components/StatChip'
 import { DesktopFrame } from '../mock/DesktopFrame'
 import { cn } from '../lib/cn'
 import styles from './Landing.module.css'
@@ -11,54 +11,81 @@ import styles from './Landing.module.css'
 const STEPS = [
   [
     '1',
-    'Install on your computer',
-    'A normal app you launch — not a service, not a background daemon. It runs while you are there, and quits when you close it.',
+    'Install on the computer',
+    'A normal app with a window and a menu-bar icon — not a hidden service. It runs while you want the computer reachable, and quits when you tell it to.',
   ],
   [
     '2',
-    'Pair once with a code',
-    'The desktop shows six digits. Type them on your phone. That is the last time you will ever need one.',
+    'Sign in once',
+    'The app opens your browser to add the computer to your account. No password is kept on the computer, and there is no code to type.',
   ],
   [
     '3',
-    'Open it on your phone',
-    'Your computers are listed, with whichever ones are awake marked live. Tap one and the screen is there — no code, no account.',
+    'Open it from anywhere',
+    'Sign in with the same account in a browser — on another computer, a tablet or a phone. Pick a computer that is awake and its screen is there.',
   ],
 ] as const
 
-const CLAIMS: Array<[IconName, string, string]> = [
-  [
-    'zap',
-    '1080p at 60 fps',
-    'Captured on the GPU and encoded by dedicated silicon — VideoToolbox on Mac, Media Foundation on Windows. Frames never make a round trip through main memory.',
-  ],
-  [
-    'shield',
-    'Peer-to-peer, always',
-    'Video and touches go straight between your two devices, encrypted by WebRTC. Our server brokers the handshake and then has nothing to look at.',
-  ],
-  [
-    'globe',
-    'Same Wi-Fi or the other side of the world',
-    'One connection path, not two. ICE picks the local route whenever there is one, with nothing for you to switch. Relay fallback, for networks that allow no direct route at all, is designed and not yet built.',
-  ],
-  [
-    'pointer',
-    'Touch that lands where you meant',
-    'Coordinates travel as fractions of the frame, so changing your desktop resolution mid-session does not move the cursor by a pixel.',
-  ],
+/* What travels during a session, and which way. `toYou` decides the direction
+ * the dashes on the card move, which is the whole point of the card. */
+const STREAMS = [
+  {
+    title: 'Picture',
+    toYou: true,
+    body: 'Captured on the GPU and encoded as H.264 by the hardware encoder. Frames never make a round trip through main memory.',
+  },
+  {
+    title: 'Sound',
+    toYou: true,
+    body: "The computer's audio as its own Opus track, 48 kHz stereo, in step with the picture.",
+  },
+  {
+    title: 'Pointer',
+    toYou: false,
+    body: 'Mouse, trackpad or touch, sent as fractions of the frame so it lands where you aimed at any resolution.',
+  },
+  {
+    title: 'Keyboard',
+    toYou: false,
+    body: 'On its own ordered channel, so keystrokes never arrive out of order or get stuck behind pointer traffic.',
+  },
+] as const
+
+const STATS = [
+  ['1080p · 60', 'Picture target, frames per second', false],
+  ['≤ 150 ms', 'Latency target', false],
+  ['Peer-to-peer', 'Straight between your two devices', false],
+  ['0 bytes', 'Of picture, sound or input through our servers', true],
+] as const
+
+/* Anything with a current browser. Listed twice in the markup so the strip
+ * can loop without a seam; the second copy is hidden from assistive tech. */
+const CONNECT_FROM = [
+  'Mac',
+  'Windows PC',
+  'iPad',
+  'iPhone',
+  'Android phone',
+  'Android tablet',
+  'Chromebook',
+  'Linux desktop',
 ]
 
-/* The two ways in, named by what the visitor is holding: a phone that wants a
- * computer, or the computer itself. "Open the app" used to sit here and go to
- * `/`, which on a desktop with nothing paired comes straight back to this
- * page — a button that does nothing. */
+const CHECKS = [
+  'Only devices signed in to your account can reach your computers',
+  'Each device holds its own credential, stored hashed on our side',
+  'Remove a device and it is refused on its very next attempt',
+]
+
+/* The two ways in, named by which end the visitor is at: a device that wants
+ * to reach a computer, or the computer itself. The first goes to sign-in,
+ * which passes an already signed-in visitor straight on to their devices. */
 const WAYS_IN = [
   {
-    to: '/pair/code',
-    icon: 'phone',
+    to: '/welcome',
+    icon: 'monitor',
     title: 'Connect to a computer',
-    body: 'On your phone, with the code the desktop app is showing.',
+    body: 'From this device — another computer, a tablet or a phone.',
   },
   {
     to: '/install',
@@ -67,6 +94,8 @@ const WAYS_IN = [
     body: 'Install the desktop app on the Mac or PC you want to reach.',
   },
 ] as const satisfies ReadonlyArray<{ to: string; icon: IconName; title: string; body: string }>
+
+const delay = (ms: number): CSSProperties => ({ animationDelay: `${ms}ms` })
 
 function GetStartedMenu() {
   const [open, setOpen] = useState(false)
@@ -95,6 +124,7 @@ function GetStartedMenu() {
     <div ref={wrap} className={styles.menuWrap}>
       <Button
         label="Get started"
+        variant="secondary"
         icon={open ? 'chevron-up' : 'chevron-down'}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -105,12 +135,12 @@ function GetStartedMenu() {
         <div id={menuId} role="menu" aria-label="Get started" className={styles.menu}>
           {WAYS_IN.map((way) => (
             <Link key={way.to} to={way.to} role="menuitem" className={styles.menuItem}>
-              <span className={styles.claimIcon}>
+              <span className={styles.menuIcon}>
                 <Icon name={way.icon} size={20} />
               </span>
               <span className={styles.stack}>
                 <span className={styles.menuTitle}>{way.title}</span>
-                <span className={styles.claimBody}>{way.body}</span>
+                <span className={styles.menuBody}>{way.body}</span>
               </span>
             </Link>
           ))}
@@ -120,27 +150,19 @@ function GetStartedMenu() {
   )
 }
 
-function HeroDevice() {
+/* One of the two screens in the hero. Both run the same pointer animation, so
+ * the pointer moves in step on the device you hold and the computer you reach
+ * — which is the product, in one picture. */
+function Screen({ label, large = false }: { label: string; large?: boolean }) {
   return (
-    <div className={styles.device}>
-      <div style={{ position: 'absolute', inset: 0 }}>
-        <DesktopFrame />
-      </div>
-      <div className={styles.deviceChromeTop}>
-        <span className={styles.deviceDot} />
-        <span className={styles.deviceName}>Studio Mac</span>
-        <span className={styles.devicePill}>
-          <span className={styles.devicePillDot} />
-          Live
-        </span>
-        <span className={styles.deviceRtt}>38 ms</span>
-      </div>
-      <div className={styles.deviceChromeBottom}>
-        {Array.from({ length: 6 }, (_, i) => (
-          <span key={i} className={styles.deviceDot} />
-        ))}
-        <span className={styles.grow} />
-        <span className={cn(styles.deviceDot, styles.deviceDanger)} />
+    <div className={cn(styles.bezel, large && styles.bezelLarge)}>
+      <div className={styles.screen} role="img" aria-label={label}>
+        <div className={styles.fill}>
+          <DesktopFrame />
+        </div>
+        <svg className={styles.cursor} viewBox="0 0 12 18" aria-hidden="true">
+          <path d="M1 1v14l3.6-3.4 2.3 5.2 2.2-1-2.3-5.1H11z" />
+        </svg>
       </div>
     </div>
   )
@@ -149,218 +171,243 @@ function HeroDevice() {
 export function Landing() {
   return (
     <div className={styles.page}>
-      <div className={styles.inner}>
-        <nav className={styles.nav}>
-          <span className={styles.brand}>
-            <span className={styles.mark}>
-              <Icon name="monitor" size={16} />
-            </span>
-            <span className={styles.wordmark}>RemoteHost</span>
-          </span>
-          <span className={styles.navLinks}>
-            {/* Real anchors, not styled spans: they have to work with a
-              * middle-click, and the sections they point at carry the ids. */}
-            <a className={styles.navLink} href="#how-it-works">
-              How it works
-            </a>
-            <a className={styles.navLink} href="#security">
-              Security
-            </a>
-            <a className={styles.navLink} href="#requirements">
-              Requirements
-            </a>
-            <GetStartedMenu />
-          </span>
-        </nav>
+      <nav className={cn(styles.inner, styles.nav)}>
+        <span className={styles.brand}>
+          <span className={styles.mark} aria-hidden="true" />
+          RemoteHost
+        </span>
+        <span className={styles.navLinks}>
+          {/* Real anchors, not styled spans: they have to work with a
+            * middle-click, and the sections they point at carry the ids. */}
+          <a className={styles.navLink} href="#how-it-works">
+            How it works
+          </a>
+          <a className={styles.navLink} href="#architecture">
+            Architecture
+          </a>
+          <a className={styles.navLink} href="#security">
+            Security
+          </a>
+          <a className={styles.navLink} href="#requirements">
+            Requirements
+          </a>
+        </span>
+        <GetStartedMenu />
+      </nav>
 
-        <header className={styles.hero}>
-          <div className={styles.heroCopy}>
-            <span className={styles.badge}>
-              <span className={styles.badgeDot} />
-              Pre-release · macOS first, Windows designed
-            </span>
-            <h1 className={styles.h1}>
-              Your desktop,
-              <br />
-              on the glass
-              <br />
-              in your hand.
-            </h1>
-            <p className={styles.lede}>
-              Full control of your Mac or PC from a phone browser. The screen streams straight from
-              your computer to your phone — peer-to-peer, hardware-encoded, and smooth enough to
-              actually work in.
-            </p>
-            {/* There is no packaged build to download yet, so these go to the
-              * page that says so and gives the build steps, rather than to a
-              * file that does not exist. */}
-            <div className={styles.ctaRow}>
-              <Link to="/install">
-                <Button label="Get it for macOS" icon="download" />
-              </Link>
-              <Link to="/install">
-                <Button label="Get it for Windows" variant="secondary" />
-              </Link>
-            </div>
-            <span className={styles.fine}>
-              Nothing to install on the phone — it runs in the browser and can be added to your home
-              screen.
-            </span>
-          </div>
-          <div className={styles.heroDevice}>
-            <HeroDevice />
-          </div>
-        </header>
-
-        <div className={styles.strip}>
-          <StatChip caption="RESOLUTION" value="1080p60" />
-          <StatChip caption="LATENCY TARGET" value="≤150 ms" tone="good" />
-          <StatChip caption="CODEC" value="H.264 HW" />
-          <StatChip caption="SERVER SEES" value="0 bytes" tone="good" />
-          <span className={styles.stripNote}>
-            Design targets, not benchmarks — the first three are what the pipeline is built to hit,
-            and the app shows you its own numbers live while a session runs. The last one is
-            structural: there is no path through our servers for a frame to take.
-          </span>
+      <header className={cn(styles.inner, styles.hero)}>
+        <span className={cn(styles.badge, 'rise')}>
+          <span className={styles.badgeDot} />
+          Pre-release · for macOS and Windows
+        </span>
+        <h1 className={cn(styles.h1, 'rise')} style={delay(80)}>
+          Your computer, from <span className={styles.accent}>any screen.</span>
+        </h1>
+        <p className={cn(styles.lede, 'rise')} style={delay(160)}>
+          Full control of your Mac or PC from any browser — on another computer, a tablet or a
+          phone. Picture, sound and input travel straight between your two devices.
+        </p>
+        {/* There is no packaged build to download yet, so the first button
+          * goes to the page that says so and gives the build steps, rather
+          * than to a file that does not exist. */}
+        <div className={cn(styles.ctaRow, 'rise')} style={delay(240)}>
+          <Link to="/install">
+            <Button label="Get the desktop app" icon="download" />
+          </Link>
+          <Link to="/welcome">
+            <Button label="Connect to a computer" variant="secondary" />
+          </Link>
         </div>
+        <span className={cn(styles.fine, 'rise')} style={delay(300)}>
+          Nothing to install on the device you connect from — it runs in the browser.
+        </span>
+      </header>
 
-        <section className={styles.section} id="how-it-works">
-          <div>
-            <span className={styles.eyebrow}>How it works</span>
-            <h2 className={styles.h2}>Three steps, then never again.</h2>
-          </div>
-          <div className={styles.steps}>
-            {STEPS.map(([n, title, body]) => (
-              <div key={n} className={styles.step}>
-                <span className={styles.stepNum}>{n}</span>
-                <span className={styles.stepTitle}>{title}</span>
-                <span className={styles.stepBody}>{body}</span>
-              </div>
-            ))}
-          </div>
-          <div className={styles.claims}>
-            {CLAIMS.map(([icon, title, body]) => (
-              <div key={title} className={styles.claim}>
-                <span className={styles.claimIcon}>
-                  <Icon name={icon} size={20} />
-                </span>
-                <span className={styles.claimTitle}>{title}</span>
-                <span className={styles.claimBody}>{body}</span>
-              </div>
-            ))}
-          </div>
-        </section>
+      <section className={cn(styles.inner, styles.stage, 'rise')} style={delay(360)} aria-label="A session, illustrated">
+        <figure className={cn(styles.device, styles.deviceSmall)}>
+          <Screen label="The same desktop, shown in a browser on the device you are using" />
+          <figcaption className={styles.caption}>
+            <strong>Where you are</strong>
+            <span>Any browser</span>
+          </figcaption>
+        </figure>
+        <div className={styles.lanes} aria-hidden="true">
+          <span>picture · sound</span>
+          <span className={cn('flow', styles.laneIn)} />
+          <span className={cn('flow', styles.laneOut)} />
+          <span className={styles.laneEnd}>pointer · keys</span>
+        </div>
+        <figure className={cn(styles.device, styles.deviceLarge)}>
+          <Screen large label="Your computer's desktop, with the pointer moving as you move it" />
+          <figcaption className={styles.caption}>
+            <strong>Your computer</strong>
+            <span>Illustration</span>
+          </figcaption>
+        </figure>
+      </section>
 
-        <section className={cn(styles.section, styles.tinted)} id="security">
-          <div className={styles.split}>
-            <div className={styles.splitCol}>
-              <span className={styles.eyebrow}>Security</span>
-              <h2 className={styles.h2}>Your screen never touches our servers.</h2>
-              <p className={styles.lede}>
-                We broker the introduction and then step out of the way. Once your phone and your
-                computer have found each other, every frame and every touch goes directly between
-                them, encrypted end to end. There is no point in the middle where a recording could
-                be made, because there is no point in the middle.
-              </p>
-              <div className={styles.checks}>
-                {[
-                  'Pairing codes are single-use and expire in five minutes',
-                  'Reconnection uses a per-device credential, stored hashed on our side',
-                  'Revoke a phone and it is refused on its very next attempt',
-                ].map((line) => (
-                  <span key={line} className={styles.check}>
-                    <Icon name="check" size={17} strokeWidth={2.2} className={styles.checkIcon} />
-                    {line}
-                  </span>
-                ))}
-              </div>
+      <div className={styles.ticker}>
+        <div className={styles.tickerTrack}>
+          {[false, true].map((copy) => (
+            <div key={String(copy)} className={styles.tickerGroup} aria-hidden={copy || undefined}>
+              <span className={styles.tickerLead}>Connect from</span>
+              {CONNECT_FROM.map((name) => (
+                <span key={name}>{name}</span>
+              ))}
             </div>
-
-            <div className={styles.splitCol}>
-              <div className={styles.diagram}>
-                <span className={styles.node}>
-                  <span className={styles.nodeIcon}>
-                    <Icon name="phone" size={24} />
-                  </span>
-                  <span className={styles.nodeLabel}>Your phone</span>
-                </span>
-                <span className={styles.wire}>
-                  <span className={styles.wireLabel}>video + input</span>
-                  <span className={styles.wireLine} />
-                  <span className={styles.wireNote}>encrypted, direct</span>
-                </span>
-                <span className={styles.node}>
-                  <span className={styles.nodeIcon}>
-                    <Icon name="monitor" size={24} />
-                  </span>
-                  <span className={styles.nodeLabel}>Your computer</span>
-                </span>
-              </div>
-              <div className={styles.serverCard}>
-                <span className={styles.claimIcon}>
-                  <Icon name="server" size={20} />
-                </span>
-                <span className={styles.stack}>
-                  <span className={styles.nodeLabel}>Our signalling server</span>
-                  <span className={styles.claimBody}>
-                    Sees who wants to talk to whom. Never the screen, never a keystroke.
-                  </span>
-                </span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className={styles.section} id="requirements">
-          <div className={styles.split}>
-            <div className={styles.splitCol}>
-              <span className={styles.eyebrow}>Requirements</span>
-              <div className={styles.reqGrid}>
-                <div>
-                  <div className={styles.reqTitle}>On your computer</div>
-                  <div className={styles.reqItem}>macOS 13 or later</div>
-                  <div className={styles.reqItem}>Windows 10 version 1903 or later</div>
-                  <div className={styles.reqItem}>A GPU from the last decade</div>
-                </div>
-                <div>
-                  <div className={styles.reqTitle}>On your phone</div>
-                  <div className={styles.reqItem}>iOS 16 Safari or later</div>
-                  <div className={styles.reqItem}>Android Chrome 110 or later</div>
-                  <div className={styles.reqItem}>No app store, no install</div>
-                </div>
-              </div>
-            </div>
-            <div className={styles.getStarted}>
-              <span className={styles.claimTitle}>Get started</span>
-              <span className={styles.claimBody}>
-                Install on the computer you want to reach. The phone side is just a link.
-              </span>
-              {/* The same two ways in as the nav menu, in the same words. */}
-              <Link to="/install">
-                <Button label="Set up this computer" icon="download" full />
-              </Link>
-              <Link to="/pair/code">
-                <Button label="Connect to a computer" variant="secondary" full />
-              </Link>
-            </div>
-          </div>
-        </section>
-
-        <footer className={styles.footer}>
-          <span className={styles.footerText}>RemoteHost</span>
-          <span className={styles.footerLinks}>
-            <Link className={styles.footerLink} to="/privacy">
-              Privacy
-            </Link>
-            <Link className={styles.footerLink} to="/security">
-              Security
-            </Link>
-            <Link className={styles.footerLink} to="/install">
-              Install
-            </Link>
-          </span>
-        </footer>
+          ))}
+        </div>
       </div>
+
+      <section className={cn(styles.inner, styles.stats)}>
+        {STATS.map(([value, caption, accent]) => (
+          <div key={caption} className={cn(styles.stat, styles.reveal)}>
+            <span className={cn(styles.statValue, accent && styles.accent)}>{value}</span>
+            <span className={styles.statCaption}>{caption}</span>
+          </div>
+        ))}
+        <p className={styles.statsNote}>
+          Design targets, not benchmarks — the first two are what the pipeline is built to hit, and
+          the app shows you its own numbers live while a session runs. The last one is structural:
+          there is no path through our servers for a frame to take.
+        </p>
+      </section>
+
+      <section className={cn(styles.inner, styles.section)}>
+        <h2 className={cn(styles.h2, styles.reveal)}>Four streams. Each one built for its job.</h2>
+        <div className={styles.cards}>
+          {STREAMS.map((stream) => (
+            <article key={stream.title} className={cn(styles.card, styles.reveal)}>
+              <span
+                className={cn('flow', stream.toYou ? styles.laneIn : styles.laneOut)}
+                aria-hidden="true"
+              />
+              <span className={styles.cardKicker}>{stream.toYou ? 'To you' : 'From you'}</span>
+              <h3 className={styles.cardTitle}>{stream.title}</h3>
+              <p className={styles.cardBody}>{stream.body}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className={cn(styles.inner, styles.section)} id="how-it-works">
+        <div className={cn(styles.heading, styles.reveal)}>
+          <h2 className={styles.h2}>Set up once. Then just open it.</h2>
+          <p className={styles.sub}>
+            One account ties your devices together. Nothing to install on the device you connect
+            from.
+          </p>
+        </div>
+        <ol className={styles.cards}>
+          {STEPS.map(([n, title, body]) => (
+            <li key={n} className={cn(styles.card, styles.reveal)}>
+              <span className={styles.stepNum}>{n}</span>
+              <h3 className={styles.cardTitle}>{title}</h3>
+              <p className={styles.cardBody}>{body}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className={cn(styles.inner, styles.section)} id="architecture">
+        <h2 className={cn(styles.h2, styles.reveal)}>We introduce your devices. Then we step out.</h2>
+        <div className={cn(styles.diagramScroll, styles.reveal)}>
+          <div className={styles.diagram}>
+            <span className={cn(styles.handshake, styles.handshakeLeft)} aria-hidden="true" />
+            <div className={styles.server}>
+              <span className={styles.cardKicker}>Our signalling server · handshake only</span>
+              <span className={styles.nodeBody}>
+                Sees who wants to talk to whom and passes the handshake. Never the screen, the
+                sound or a keystroke.
+              </span>
+            </div>
+            <span className={cn(styles.handshake, styles.handshakeRight)} aria-hidden="true" />
+
+            <div className={styles.node}>
+              <span className={styles.nodeTitle}>The device you use</span>
+              <span className={styles.nodeBody}>Any current browser. Nothing to install.</span>
+            </div>
+            <div className={styles.link}>
+              <span className={cn('flow', styles.laneIn, styles.laneThick)} aria-hidden="true" />
+              <strong>Picture · sound · input</strong>
+              <span className={styles.nodeBody}>Direct and encrypted by WebRTC.</span>
+              <span className={cn('flow', styles.laneAccentOut, styles.laneThick)} aria-hidden="true" />
+            </div>
+            <div className={cn(styles.node, styles.nodeHost)}>
+              <span className={styles.nodeTitle}>Your computer</span>
+              <span className={styles.nodeBody}>Runs RemoteHost. Captures and encodes on the GPU.</span>
+            </div>
+          </div>
+        </div>
+        <p className={styles.statsNote}>
+          One connection path, not two: the local route is picked whenever both devices are on the
+          same network, with nothing for you to switch. On a network that allows no direct route at
+          all, the same connection falls back to a relay, which only ever carries the encrypted
+          stream and cannot read it.
+        </p>
+      </section>
+
+      <section className={cn(styles.inner, styles.section, styles.split)} id="security">
+        <div className={cn(styles.heading, styles.splitLead, styles.reveal)}>
+          <h2 className={styles.h2}>Your screen never touches our servers.</h2>
+          <p className={styles.sub}>
+            Once your two devices have found each other, every frame and every input goes directly
+            between them, encrypted end to end. There is no point in the middle where a recording
+            could be made, because there is no point in the middle.
+          </p>
+        </div>
+        <ul className={styles.checks}>
+          {CHECKS.map((line) => (
+            <li key={line} className={cn(styles.check, styles.reveal)}>
+              <Icon name="check" size={20} strokeWidth={2.4} className={styles.checkIcon} />
+              {line}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className={cn(styles.inner, styles.section)} id="requirements">
+        <h2 className={cn(styles.h2, styles.reveal)}>Requirements</h2>
+        <div className={cn(styles.reqGrid, styles.reveal)}>
+          <div className={styles.reqCol}>
+            <div className={styles.reqTitle}>On the computer you reach</div>
+            <div className={styles.reqItem}>macOS 13 or later</div>
+            <div className={styles.reqItem}>Windows 10 version 1903 or later</div>
+            <div className={styles.reqItem}>A GPU from the last decade</div>
+          </div>
+          <div className={styles.reqCol}>
+            <div className={styles.reqTitle}>On the device you connect from</div>
+            <div className={styles.reqItem}>A current Chrome, Edge or Safari</div>
+            <div className={styles.reqItem}>iOS 16 Safari or Android Chrome 110 or later</div>
+            <div className={styles.reqItem}>No app store, no install</div>
+          </div>
+        </div>
+      </section>
+
+      <section className={cn(styles.inner, styles.closing)}>
+        <h2 className={cn(styles.closingTitle, styles.reveal)}>
+          Install it on the computer you want to reach.
+        </h2>
+        <Link to="/install" className={styles.reveal}>
+          <Button label="Get the desktop app" icon="download" />
+        </Link>
+      </section>
+
+      <footer className={styles.footer}>
+        <div className={cn(styles.inner, styles.footerRow)}>
+          <span className={styles.footerText}>RemoteHost</span>
+          <Link className={styles.footerLink} to="/privacy">
+            Privacy
+          </Link>
+          <Link className={styles.footerLink} to="/security">
+            Security
+          </Link>
+          <Link className={styles.footerLink} to="/install">
+            Install
+          </Link>
+          <span className={styles.footerEnd}>Pre-release</span>
+        </div>
+      </footer>
     </div>
   )
 }

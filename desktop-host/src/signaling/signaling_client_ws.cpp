@@ -1,5 +1,6 @@
 #include "desktophost/signaling/signaling_client.h"
 
+#include <cstdlib>
 #include <nlohmann/json.hpp>
 #include <rtc/rtc.hpp>
 
@@ -73,6 +74,43 @@ void saveIdentity(const std::string& path, const Identity& identity) {
                                  std::filesystem::perm_options::replace, ec);
 }
 
+
+std::string stringOr(const json& object, const char* key) {
+    const auto it = object.find(key);
+    return it != object.end() && it->is_string() ? it->get<std::string>() : std::string();
+}
+
+std::optional<AccountInfo> parseAccount(const json& message) {
+    const auto it = message.find("account");
+    if (it == message.end() || !it->is_object()) {
+        return std::nullopt;
+    }
+    return AccountInfo{stringOr(*it, "userId"), stringOr(*it, "displayName"),
+                       stringOr(*it, "email")};
+}
+
+std::vector<AccountDevice> parseDeviceList(const json& message) {
+    std::vector<AccountDevice> devices;
+    const auto it = message.find("devices");
+    if (it == message.end() || !it->is_array()) {
+        return devices;
+    }
+    for (const json& item : *it) {
+        if (!item.is_object()) {
+            continue;
+        }
+        AccountDevice device;
+        device.deviceId = stringOr(item, "deviceId");
+        device.deviceType = stringOr(item, "deviceType");
+        device.displayName = stringOr(item, "displayName");
+        device.online = item.value("online", false);
+        device.lastSeenAt = stringOr(item, "lastSeenAt");
+        device.thisDevice = item.value("thisDevice", false);
+        devices.push_back(std::move(device));
+    }
+    return devices;
+}
+
 class WebSocketSignalingClient final : public ISignalingClient {
 public:
     explicit WebSocketSignalingClient(const SignalingConfig& config) : config_(config) {}
@@ -85,6 +123,15 @@ public:
         }
         callbacks_ = std::move(callbacks);
         identity_ = loadIdentity(config_.identityPath);
+        {
+            // A reconnect reuses this object: the previous connection's
+            // handshake outcome must not satisfy this one's waits.
+            std::lock_guard<std::mutex> lock(mutex_);
+            open_ = false;
+            identified_ = false;
+            handshakeError_.clear();
+            lastError_.clear();
+        }
 
         ws_ = std::make_shared<rtc::WebSocket>();
 
@@ -166,6 +213,18 @@ public:
 
     void requestPairCode() override { send(json{{"type", "pairCodeRequest"}}); }
 
+    void requestLinkRequest() override { send(json{{"type", "linkRequestCreate"}}); }
+
+    void endSession(const std::string& sessionId) override {
+        send(json{{"type", "endSession"}, {"sessionId", sessionId}});
+    }
+
+    void requestDeviceList() override { send(json{{"type", "listDevices"}}); }
+
+    void removeDevice(const std::string& deviceId) override {
+        send(json{{"type", "removeDevice"}, {"deviceId", deviceId}});
+    }
+
     void sendOffer(const std::string& sessionId, const std::string& sdp) override {
         send(json{{"type", "sdpOffer"}, {"sessionId", sessionId}, {"sdp", sdp}});
     }
@@ -236,10 +295,27 @@ private:
             if (callbacks_.onRegistered) {
                 callbacks_.onRegistered(identity_.deviceId);
             }
+            reportAccount(message);
         } else if (type == "authenticated") {
             finishHandshake("");
             if (callbacks_.onAuthenticated) {
                 callbacks_.onAuthenticated(message.value("deviceId", ""));
+            }
+            reportAccount(message);
+        } else if (type == "accountLinked") {
+            reportAccount(message);
+        } else if (type == "linkRequestIssued") {
+            if (callbacks_.onLinkRequestIssued) {
+                callbacks_.onLinkRequestIssued(message.value("token", ""),
+                                               message.value("expiresAt", ""));
+            }
+        } else if (type == "deviceList") {
+            if (callbacks_.onDeviceList) {
+                callbacks_.onDeviceList(parseDeviceList(message));
+            }
+        } else if (type == "deviceRemoved") {
+            if (callbacks_.onDeviceRemoved) {
+                callbacks_.onDeviceRemoved(message.value("deviceId", ""));
             }
         } else if (type == "pairCodeIssued") {
             if (callbacks_.onPairCodeIssued) {
@@ -253,8 +329,11 @@ private:
             }
         } else if (type == "sessionStarted") {
             if (callbacks_.onSessionStarted) {
-                callbacks_.onSessionStarted(message.value("sessionId", ""),
-                                            message.value("peerDeviceId", ""));
+                const auto ice = message.find("iceServers");
+                callbacks_.onSessionStarted(
+                    message.value("sessionId", ""), message.value("peerDeviceId", ""),
+                    ice == message.end() ? std::vector<TurnServer>{}
+                                         : parseRelayServers(ice->dump()));
             }
         } else if (type == "sdpAnswer") {
             if (callbacks_.onSdpAnswer) {
@@ -276,11 +355,11 @@ private:
         } else if (type == "error") {
             const std::string code = message.value("code", "");
             const std::string text = message.value("message", "");
-            // The server keeps its device list in memory until Postgres lands,
-            // so a restart there outlives the identity this file still names.
-            // Enrolling again turns a host that could never start into one
-            // that just needs pairing again — which the phone already does
-            // for itself on the same error. Once only: a server refusing the
+            // The identity this file names can be gone server-side — the
+            // device was removed from its account, or a development server's
+            // database was reset. Enrolling again turns a host that could
+            // never start into one that just needs adding to the account
+            // again. Once only: a server refusing the
             // fresh credential too is a real fault, not a stale file.
             if (code == "invalidCredential" && !reRegistered_) {
                 reRegistered_ = true;
@@ -300,6 +379,14 @@ private:
         }
         // connectRejected, heartbeatAck and echo need no action on this side;
         // the phone drives those flows.
+    }
+
+    /// `account` is an object, or null for a signed-out device.
+    void reportAccount(const json& message) {
+        if (!callbacks_.onAccountChanged) {
+            return;
+        }
+        callbacks_.onAccountChanged(parseAccount(message));
     }
 
     void finishHandshake(const std::string& error) {
@@ -337,6 +424,18 @@ private:
 
 std::unique_ptr<ISignalingClient> makeSignalingClient(const SignalingConfig& config) {
     return std::make_unique<WebSocketSignalingClient>(config);
+}
+
+std::string defaultIdentityPath() {
+    const char* home = std::getenv("HOME");
+    if (home == nullptr) {
+        // Windows does not set HOME; USERPROFILE is its equivalent.
+        home = std::getenv("USERPROFILE");
+    }
+    if (home == nullptr) {
+        return "desktop-identity.json";
+    }
+    return std::string(home) + "/.remotehost/desktop-identity.json";
 }
 
 }  // namespace desktophost

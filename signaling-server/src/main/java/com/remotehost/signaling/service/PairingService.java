@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import com.remotehost.signaling.domain.Device;
@@ -17,7 +18,7 @@ import com.remotehost.signaling.repository.PairingRepository;
  * First-time pairing, pairing verification, and pairing management.
  *
  * <p>
- * The 6-digit code is first-pairing-only and never a permanent handle: after one successful
+ * The pairing code is first-pairing-only and never a permanent handle: after one successful
  * pairing, reconnects authenticate with the stored per-device credential and the code is gone
  * (system-design.md §2.5).
  */
@@ -77,9 +78,16 @@ public class PairingService {
         // The desktop could have been removed between issuing and redeeming.
         devices.findById(desktopId).orElseThrow(InvalidPairCodeException::new);
 
-        return pairings.findActiveBetween(desktopId, phone.id())
-                .orElseGet(() -> pairings.save(
-                        new Pairing(UUID.randomUUID(), desktopId, phone.id(), clock.instant(), null)));
+        return pairings.findActiveBetween(desktopId, phone.id()).orElseGet(() -> {
+            try {
+                return pairings.save(
+                        new Pairing(UUID.randomUUID(), desktopId, phone.id(), clock.instant(), null));
+            } catch (DuplicateKeyException raced) {
+                // Two redemptions for the same pair landed together and the other one won the
+                // unique index; its row is the pairing.
+                return pairings.findActiveBetween(desktopId, phone.id()).orElseThrow(() -> raced);
+            }
+        });
     }
 
     /**

@@ -66,30 +66,31 @@ function CodeHarness({ onComplete }: { onComplete: (code: string) => void }) {
 }
 
 describe('CodeInput', () => {
-  it('submits automatically on the sixth digit', async () => {
+  it('submits automatically on the eighth character', async () => {
     const user = userEvent.setup()
     const onComplete = vi.fn()
     render(<CodeHarness onComplete={onComplete} />)
 
     const input = screen.getByLabelText('Pairing code')
-    await user.type(input, '41890')
+    await user.type(input, 'K7MQ4P2')
     expect(onComplete).not.toHaveBeenCalled()
 
-    await user.type(input, '2')
-    expect(onComplete).toHaveBeenCalledWith('418902')
+    await user.type(input, 'X')
+    expect(onComplete).toHaveBeenCalledWith('K7MQ4P2X')
   })
 
-  it('ignores non-digits and never exceeds six characters', async () => {
+  it('uppercases, drops look-alikes and the dash, and never exceeds eight characters', async () => {
     const user = userEvent.setup()
     const onComplete = vi.fn()
     render(<CodeHarness onComplete={onComplete} />)
 
     const input = screen.getByLabelText('Pairing code')
-    await user.type(input, 'a4b1c8')
-    expect(input).toHaveValue('418')
+    // 0, O, 1, I and L are not in the alphabet; the dash is display-only.
+    await user.type(input, 'k7m0O1IL-q')
+    expect(input).toHaveValue('K7MQ')
 
-    await user.type(input, '902999')
-    expect(input).toHaveValue('418902')
-    expect(onComplete).toHaveBeenCalledWith('418902')
+    await user.type(input, '4p2x99')
+    expect(input).toHaveValue('K7MQ4P2X')
+    expect(onComplete).toHaveBeenCalledWith('K7MQ4P2X')
   })
 })

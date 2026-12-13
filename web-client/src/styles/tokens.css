@@ -9,39 +9,41 @@
 :root {
   /* ---- surface ---- */
   --color-bg-stage: #000000; /* behind the video, always */
-  --color-bg-base: #0b0c0e;
-  --color-bg-surface: #141619;
-  --color-bg-raised: #1c1f24;
-  --color-bg-inset: #262a31;
-  --color-bg-accent: #4c7dff;
-  --color-bg-accent-pressed: #3563e6;
-  --color-bg-danger: #f5484a;
-  --color-bg-danger-pressed: #c93436;
+  --color-bg-base: #0a0b0d;
+  --color-bg-surface: #101216;
+  --color-bg-raised: #171a20;
+  --color-bg-inset: #242830;
+  --color-bg-accent: #c8f53c;
+  --color-bg-accent-pressed: #b2de2a;
+  --color-bg-danger: #ff5d47;
+  --color-bg-danger-pressed: #e64a35;
 
   /* ---- text ---- */
-  --color-text-primary: #f2f4f7;
-  --color-text-secondary: #9aa2ad;
-  --color-text-tertiary: #737b87;
+  --color-text-primary: #f3f5f7;
+  --color-text-secondary: #a2a9b4;
+  --color-text-tertiary: #8a929e;
   --color-text-disabled: #4e555f;
-  --color-text-on-accent: #ffffff;
-  --color-text-accent: #7fa3ff;
+  --color-text-on-accent: #10140a;
+  --color-text-accent: #c8f53c;
   --color-text-success: #5be0ab;
   --color-text-warn: #ffc15e;
-  --color-text-danger: #ff7375;
+  --color-text-danger: #ff8573;
 
   /* ---- border ---- */
-  --color-border-subtle: #262a31;
-  --color-border-default: #363b44;
-  --color-border-strong: #4e555f;
-  --color-border-accent: #4c7dff;
+  --color-border-subtle: #242830;
+  --color-border-default: #323743;
+  --color-border-strong: #4a5160;
+  --color-border-accent: #c8f53c;
 
   /* ---- connection status — the only semantic colour ---- */
-  --color-status-live: #2fcc8b;
-  --color-status-connecting: #4c7dff;
+  --color-status-live: #c8f53c;
+  --color-status-connecting: #6ea8ff;
   --color-status-degraded: #f5a524;
   --color-status-relayed: #b285f5;
   --color-status-offline: #4e555f;
-  --color-status-error: #f5484a;
+  --color-status-error: #ff5d47;
+  /* the host only: this computer's screen is being watched right now */
+  --color-status-sharing: #ff5d47;
 
   /* ---- spacing ---- */
   --space-2xs: 2px;
@@ -70,6 +72,7 @@
   --size-icon-lg: 24px;
 
   /* ---- type ---- */
+  --font-display: 'Space Grotesk', 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-ui: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 
@@ -95,6 +98,8 @@
 
   /* ---- motion ---- */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.2, 0.9, 0.3, 1.2);
   --duration-fast: 120ms;
   --duration-base: 200ms;
+  --duration-enter: 600ms;
 }

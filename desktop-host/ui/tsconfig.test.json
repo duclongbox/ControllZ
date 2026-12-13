@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.test.tsbuildinfo",
+    // `types` replaces the app project's list rather than extending it.
+    "types": ["vite/client", "vitest/globals", "@testing-library/jest-dom", "node"],
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  },
+  "include": ["tests", "src/vite-env.d.ts"]
+}

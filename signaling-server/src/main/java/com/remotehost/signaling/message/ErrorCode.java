@@ -21,7 +21,14 @@ public enum ErrorCode {
     ALREADY_IN_SESSION("alreadyInSession"),
     UNKNOWN_SESSION("unknownSession"),
     SELF_PAIRING("selfPairing"),
-    RATE_LIMITED("rateLimited");
+    RATE_LIMITED("rateLimited"),
+    NOT_SIGNED_IN("notSignedIn"),
+    /** Bad signature, audience, issuer or expiry, or an unknown/reused nonce — indistinguishable. */
+    INVALID_ID_TOKEN("invalidIdToken"),
+    SIGN_IN_UNAVAILABLE("signInUnavailable"),
+    INVALID_LINK_REQUEST("invalidLinkRequest"),
+    /** Not in the caller's account; also the answer for a device that does not exist. */
+    UNKNOWN_DEVICE("unknownDevice");
 
     private final String wireName;
 

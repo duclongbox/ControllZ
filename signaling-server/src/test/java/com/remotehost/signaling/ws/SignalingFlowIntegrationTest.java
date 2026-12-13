@@ -117,7 +117,7 @@ class SignalingFlowIntegrationTest {
 
             desktop.send("pairCodeRequest");
             Map<String, Object> issued = desktop.await("pairCodeIssued");
-            assertThat((String) issued.get("code")).hasSize(6);
+            assertThat((String) issued.get("code")).hasSize(8);
 
             phone.send("pairCodeSubmit", Map.of("code", issued.get("code")));
 
@@ -138,7 +138,7 @@ class SignalingFlowIntegrationTest {
         try (TestSignalingClient phone = connect()) {
             register(phone, "phone", "My Phone");
 
-            phone.send("pairCodeSubmit", Map.of("code", "000001"));
+            phone.send("pairCodeSubmit", Map.of("code", "ABCD2346"));
 
             assertThat(phone.await("error")).containsEntry("code", "invalidPairCode");
         }
@@ -202,6 +202,9 @@ class SignalingFlowIntegrationTest {
             assertThat(desktopStart).containsEntry("role", "desktop").containsEntry("peerDeviceId", peers.phoneId());
             assertThat(phoneStart).containsEntry("role", "phone").containsEntry("peerDeviceId", peers.desktopId());
             assertThat(phoneStart.get("sessionId")).isEqualTo(sessionId);
+            // No relay is configured here, so the peers are left to their built-in STUN servers.
+            assertThat(desktopStart).containsEntry("iceServers", null);
+            assertThat(phoneStart).containsEntry("iceServers", null);
 
             // SDP must arrive byte-for-byte: the server does not parse or rewrite it.
             String offerSdp = "v=0\r\no=- 42 2 IN IP4 127.0.0.1\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n";

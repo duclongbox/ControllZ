@@ -6,20 +6,16 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.springframework.stereotype.Repository;
-
 import com.remotehost.signaling.domain.Pairing;
 import com.remotehost.signaling.repository.PairingRepository;
 
 /**
- * In-memory pairing store. See {@link InMemoryDeviceRepository} for the durability caveat.
+ * In-memory pairing store for service-level unit tests. See {@link InMemoryDeviceRepository}.
  *
  * <p>
- * The uniqueness rule enforced by {@code pairings_active_uniq} in the Postgres schema — at most one
- * active pairing per (desktop, phone) — is enforced here in {@link #save}, so both adapters behave
- * the same way.
+ * Unlike Postgres it does not enforce {@code pairings_active_uniq}; the services check for an
+ * existing active pairing before saving, and the Postgres adapter's tests cover the constraint.
  */
-@Repository
 public class InMemoryPairingRepository implements PairingRepository {
 
     private final Map<UUID, Pairing> pairings = new ConcurrentHashMap<>();

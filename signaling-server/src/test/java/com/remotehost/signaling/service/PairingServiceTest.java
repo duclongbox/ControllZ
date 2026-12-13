@@ -74,7 +74,7 @@ class PairingServiceTest {
     void invalidCodeIsRejected() {
         Device phone = phone();
 
-        assertThatThrownBy(() -> service.redeemCode("123456", phone))
+        assertThatThrownBy(() -> service.redeemCode("ABCD2345", phone))
                 .isInstanceOf(PairingService.InvalidPairCodeException.class);
     }
 

@@ -25,10 +25,17 @@ export interface DeviceRecord {
   pairedAt: string
   lastConnectedAt: string | null
   lastTransport: Transport | null
+  /** Listed because it is in this phone's account, not because of a pairing
+   *  code. These follow the account: one removed there disappears here. */
+  fromAccount?: boolean
 }
 
 const listeners = new Set<() => void>()
 let cache: readonly Device[] | null = null
+
+/* Live presence from the last `deviceList`. In memory only, per the note at
+ * the top: a remembered "online" would be a lie the next time the app opens. */
+const online = new Set<string>()
 
 function parse(raw: string | null): DeviceRecord[] {
   if (!raw) return []
@@ -73,7 +80,7 @@ function toDevice(record: DeviceRecord): Device {
   return {
     id: record.id,
     name: record.name,
-    presence: 'offline',
+    presence: online.has(record.id) ? 'online' : 'offline',
     transport: record.lastTransport ?? 'direct',
     pairedAt: record.pairedAt,
     lastConnectedAt: record.lastConnectedAt,
@@ -117,6 +124,44 @@ export function renameDevice(id: string, name: string): void {
   if (!record) return
   record.name = trimmed
   write(records)
+}
+
+/**
+ * Makes the list match the account's desktops: adds new ones, renames, drops
+ * account desktops that have left it, and records presence. Desktops paired
+ * by code are left alone — the account does not know about them.
+ */
+export function syncAccountDesktops(
+  desktops: ReadonlyArray<{ deviceId: string; displayName: string; online: boolean }>,
+): void {
+  const ids = new Set(desktops.map((desktop) => desktop.deviceId))
+  const records = read().filter((record) => !record.fromAccount || ids.has(record.id))
+  online.clear()
+  for (const desktop of desktops) {
+    if (desktop.online) online.add(desktop.deviceId)
+    const existing = records.find((record) => record.id === desktop.deviceId)
+    if (existing) {
+      // The name stays: a rename on this phone is a local nickname, and the
+      // desktop's own name only seeds a record the first time it is seen.
+      existing.fromAccount = true
+      continue
+    }
+    records.push({
+      id: desktop.deviceId,
+      name: desktop.displayName || 'Computer',
+      pairedAt: new Date().toISOString(),
+      lastConnectedAt: null,
+      lastTransport: null,
+      fromAccount: true,
+    })
+  }
+  write(records)
+}
+
+/** Signing out: the account's desktops are no longer this phone's to show. */
+export function forgetAccountDesktops(): void {
+  online.clear()
+  write(read().filter((record) => !record.fromAccount))
 }
 
 export function forgetDevice(id: string): void {

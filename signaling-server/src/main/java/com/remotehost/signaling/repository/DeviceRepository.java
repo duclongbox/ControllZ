@@ -1,5 +1,6 @@
 package com.remotehost.signaling.repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,6 +18,12 @@ public interface DeviceRepository {
     Device save(Device device);
 
     Optional<Device> findById(UUID id);
+
+    /** Every device signed in to this account, oldest first. */
+    List<Device> findByUserId(UUID userId);
+
+    /** Deletes a device; its pairings go with it. False when there was no such device. */
+    boolean delete(UUID id);
 
     long count();
 }
