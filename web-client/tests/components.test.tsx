@@ -58,6 +58,36 @@ describe('DeviceRow', () => {
     await user.click(screen.getByRole('button', { name: /Living room mini/ }))
     expect(onClick).toHaveBeenCalledOnce()
   })
+
+  it('offers the session straight from the card, without opening the detail', async () => {
+    const user = userEvent.setup()
+    const onClick = vi.fn()
+    const onStart = vi.fn()
+    render(
+      <MemoryRouter>
+        <DeviceRow
+          name="Studio Mac"
+          meta="Online · same network"
+          presence="online"
+          onClick={onClick}
+          onStart={onStart}
+        />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Online')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Start session' }))
+    expect(onStart).toHaveBeenCalledOnce()
+    expect(onClick).not.toHaveBeenCalled()
+  })
+
+  it('has no session button when it is not given one', () => {
+    render(
+      <MemoryRouter>
+        <DeviceRow name="Work PC" meta="Offline" presence="offline" onClick={() => {}} />
+      </MemoryRouter>,
+    )
+    expect(screen.queryByRole('button', { name: 'Start session' })).not.toBeInTheDocument()
+  })
 })
 
 function CodeHarness({ onComplete }: { onComplete: (code: string) => void }) {

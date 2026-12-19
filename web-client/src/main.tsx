@@ -1,5 +1,14 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+// Fonts ship with the app: a page that says the stream never touches a third
+// party should not ask one for its typefaces.
+import '@fontsource/archivo/600.css'
+import '@fontsource/archivo/700.css'
+import '@fontsource/commissioner/400.css'
+import '@fontsource/commissioner/500.css'
+import '@fontsource/commissioner/600.css'
+import '@fontsource/source-code-pro/500.css'
+import '@fontsource/source-code-pro/600.css'
 import './styles/tokens.css'
 import './styles/base.css'
 import App from './App.tsx'

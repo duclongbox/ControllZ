@@ -42,7 +42,7 @@ CLAUDE.md. Breaking one is a bug, not a style disagreement.
    palette means live / connecting / degraded / relayed / offline / error
    and nothing else.
 6. **Numbers are tabular.** Anything that refreshes on a timer renders in
-   JetBrains Mono, so no digit shifts sideways while it is being read.
+   Source Code Pro, so no digit shifts sideways while it is being read.
 7. **No spinner without a name.** Every waiting state says what it is
    waiting on and offers the one action that makes sense there. See
    `Connecting` and `DesktopOffline`.
@@ -270,73 +270,93 @@ Composed in screens rather than as component sets: `VideoStage`,
 
 ## 6. Tokens
 
-Every Figma variable carries its `var()` name as code syntax, so Dev Mode
-emits the left-hand column of `web-client/src/styles/tokens.css`.
+The values are the "Calm Dark Utility" system produced with Stitch: deep
+midnight-teal surfaces stepped by tone, one seafoam accent, 1px hairlines
+instead of shadows, and semantic colour kept for connection state, permissions
+and destructive actions. Dark only. `web-client/src/styles/tokens.css` is the
+source of truth — the host window imports the same file — and the Figma file
+predates this palette, so it no longer mirrors these values.
 
 ```css
 :root {
-  /* surface */
+  /* surface: hierarchy is tonal stepping */
   --color-bg-stage: #000000;   /* behind the video, always */
-  --color-bg-base: #0A0B0D;
-  --color-bg-surface: #101216;
-  --color-bg-raised: #171A20;
-  --color-bg-inset: #242830;
-  --color-bg-accent: #C8F53C;   /* lime: the one brand colour */
-  --color-bg-danger: #FF5D47;
+  --color-bg-dim: #09131A;
+  --color-bg-base: #0D1922;    /* page */
+  --color-bg-surface: #12212B; /* sidebars, quiet cards */
+  --color-bg-raised: #172834;  /* cards, list rows */
+  --color-bg-inset: #1F3342;   /* secondary buttons, floating bars */
+  --color-bg-highest: #284052; /* hover, selected */
+  --color-bg-accent: #72D6D8;  /* seafoam: the one brand colour */
+  --color-bg-accent-container: #38A3A5;
+  --color-bg-danger: #93000A;  /* destructive buttons, with text-on-danger */
 
   /* text */
-  --color-text-primary: #F3F5F7;
-  --color-text-secondary: #A2A9B4;
-  --color-text-tertiary: #8A929E;
-  --color-text-disabled: #4E555F;
-  --color-text-on-accent: #10140A; /* dark: the accent is a light colour */
+  --color-text-primary: #E4EDF2;
+  --color-text-secondary: #B6C9D4;
+  --color-text-tertiary: #8EA6B5;
+  --color-text-disabled: #55707F;
+  --color-text-on-accent: #003738; /* dark: the accent is a light colour */
+  --color-text-on-danger: #FFDAD6;
+  --color-text-danger: #FFB4AB;
 
   /* border */
-  --color-border-subtle: #242830;
-  --color-border-default: #323743;
-  --color-border-strong: #4A5160;
+  --color-border-subtle: #213646;
+  --color-border-default: #2C4354; /* the hairline */
+  --color-border-strong: #7E98A8;
 
   /* connection status — the only semantic colour */
-  --color-status-live: #C8F53C;
-  --color-status-connecting: #6EA8FF;
-  --color-status-degraded: #F5A524;
-  --color-status-relayed: #B285F5;
-  --color-status-offline: #4E555F;
-  --color-status-error: #FF5D47;
-  --color-status-sharing: #FF5D47; /* host only: this screen is being watched */
+  --color-status-live: #34D399;
+  --color-status-connecting: #72D6D8;
+  --color-status-degraded: #FBBF24;
+  --color-status-relayed: #C3A6F2;
+  --color-status-offline: #7E98A8;
+  --color-status-error: #FF8A7A;
+  --color-status-sharing: #FFB691; /* host only: this screen is being watched */
 
-  /* spacing */
+  /* spacing: a strict 4 / 8 step */
   --space-2xs: 2px;  --space-xs: 4px;   --space-sm: 8px;
   --space-md: 12px;  --space-base: 16px; --space-lg: 24px;
   --space-xl: 32px;  --space-2xl: 48px;  --space-3xl: 64px;
 
   /* radius */
-  --radius-sm: 6px;  --radius-md: 10px; --radius-lg: 14px;
-  --radius-xl: 20px; --radius-full: 999px;
+  --radius-sm: 4px;  /* badges */       --radius-md: 8px;  /* buttons, inputs */
+  --radius-lg: 12px; /* cards */        --radius-xl: 16px; /* panels, dialogs */
+  --radius-full: 9999px; /* status pills, floating session bars */
 
   /* size */
   --size-touch-min: 44px;  --size-control-md: 44px;
   --size-control-lg: 52px; --size-icon-md: 20px; --size-icon-lg: 24px;
+  --size-page-max: 1024px;
 
   /* type */
-  --type-size-2xs: 11px; --type-size-xs: 12px;  --type-size-sm: 13px;
-  --type-size-base: 15px; --type-size-md: 17px; --type-size-lg: 20px;
-  --type-size-xl: 26px;  --type-size-2xl: 34px; --type-size-3xl: 44px;
+  --type-size-2xs: 11px; --type-size-xs: 12px;  --type-size-sm: 14px;
+  --type-size-base: 15px; --type-size-md: 18px; --type-size-lg: 22px;
+  --type-size-xl: 28px;  --type-size-2xl: 34px; --type-size-3xl: 44px;
+
+  /* motion */
+  --duration-fast: 120ms; /* a state changing */
+  --duration-base: 200ms; /* controls arriving, cubic-bezier(0.2, 0, 0, 1) */
+  --duration-hide: 240ms; /* controls leaving, cubic-bezier(0.4, 0, 1, 1) */
 }
 ```
 
-Type: **Space Grotesk** (`--font-display`) for headings, **Inter** for
-interface (400/500/600), **JetBrains Mono** for stats, codes and device IDs.
-The host window loads nothing from the network, so there the interface face is
-the system UI font and Space Grotesk is embedded in the page by the build.
+Type: **Archivo** (`--font-display`) for headings, **Commissioner** for
+interface (400/500/600), **Source Code Pro** for stats, codes, status badges
+and device IDs. All three ship with the app from `@fontsource` packages —
+neither end fetches a font from a third party. The host window loads nothing
+from the network at all, so there the build embeds their Latin subset in the
+page as `data:` URIs.
 
-Motion has four shared meanings, defined once in `base.css` (and mirrored in
-`desktop-host/ui/src/app.css`): **rise** — content arriving; **ping** — a
-status dot that is alive right now; **flow** — dashes travelling along a line
-between two devices, in the direction the data goes; **eq** — sound is
-playing. All of it stops under `prefers-reduced-motion`. Text styles in Figma are named by role
-(`Display/L`, `Body/M`, `Label/S`, `Mono/Stat`, `Mono/Code`, …) so the
-family is a one-line change if it is ever revisited.
+Status is shown as a badge: a hairline chip with a small square dot and a mono
+label. The dot is the only place the status colour appears.
+
+Motion is used only to explain what is happening. It has four shared meanings,
+defined once in `base.css` (and mirrored in `desktop-host/ui/src/app.css`):
+**rise** — content arriving; **ping** — a status dot that is alive right now;
+**flow** — dashes travelling along a line between two devices, in the
+direction the data goes; **eq** — sound is playing. The viewer's bars arrive
+in 200 ms and leave in 240 ms. All of it stops under `prefers-reduced-motion`.
 
 ---
 

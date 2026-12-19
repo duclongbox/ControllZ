@@ -6,15 +6,56 @@
  * thumb. Nothing here contains a raw hex value.
  *
  * Type: the page may load nothing from the network (see the CSP in
- * vite.config.ts), so text is the system UI font and the one display face,
- * Space Grotesk, is embedded below as a data: URI by the build. */
+ * vite.config.ts), so the three faces of the design — Archivo for headings,
+ * Commissioner for text, Source Code Pro for codes and figures — are embedded
+ * below as data: URIs by the build, in their Latin subset. */
 
 @font-face {
-  font-family: 'Space Grotesk';
+  font-family: 'Archivo';
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url('@fontsource/space-grotesk/files/space-grotesk-latin-600-normal.woff2') format('woff2');
+  src: url('@fontsource/archivo/files/archivo-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Commissioner';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/commissioner/files/commissioner-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Commissioner';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('@fontsource/commissioner/files/commissioner-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Commissioner';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('@fontsource/commissioner/files/commissioner-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Source Code Pro';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('@fontsource/source-code-pro/files/source-code-pro-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Source Code Pro';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('@fontsource/source-code-pro/files/source-code-pro-latin-600-normal.woff2') format('woff2');
 }
 
 *,
@@ -31,9 +72,9 @@ body,
 
 body {
   margin: 0;
-  background: var(--color-bg-base);
+  background: var(--glow-page), var(--color-bg-base);
   color: var(--color-text-primary);
-  font: var(--type-size-sm) / 1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font: var(--type-size-sm) / 1.5 var(--font-ui);
   -webkit-font-smoothing: antialiased;
   /* A window, not a document: no text selection or rubber-banding. */
   user-select: none;
@@ -165,7 +206,7 @@ button {
   display: flex;
   /* The hairline under the native title bar. In a session it becomes the
    * sharing colour: the whole window says so, whichever section is open. */
-  border-top: 1px solid var(--color-border-subtle);
+  border-top: 1px solid var(--color-border-default);
   transition: border-color var(--duration-base) var(--ease-out);
 }
 
@@ -177,8 +218,8 @@ button {
   width: 208px;
   flex: none;
   padding: 18px var(--space-md) 14px;
-  background: color-mix(in srgb, var(--color-bg-surface) 60%, var(--color-bg-base));
-  border-right: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+  border-right: 1px solid var(--color-border-default);
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -206,8 +247,8 @@ button {
   width: 18px;
   height: 18px;
   flex: none;
-  border-radius: 5px;
-  background: var(--color-bg-accent);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-accent-container);
 }
 .brand-mark::after {
   content: '';
@@ -262,11 +303,15 @@ button {
 }
 .nav-item:hover {
   background: var(--color-bg-raised);
+  color: var(--color-text-primary);
 }
 .nav-item[aria-current='page'] {
-  background: var(--color-bg-raised);
+  background: var(--color-bg-inset);
   color: var(--color-text-primary);
-  font-weight: 600;
+  font-weight: 500;
+}
+.nav-item[aria-current='page'] .icon {
+  color: var(--color-text-accent);
 }
 
 .nav-count {
@@ -282,7 +327,7 @@ button {
   align-items: center;
   gap: 10px;
   padding: 10px var(--space-sm) 0;
-  border-top: 1px solid var(--color-border-subtle);
+  border-top: 1px solid var(--color-border-default);
 }
 
 .avatar {
@@ -290,7 +335,8 @@ button {
   height: 28px;
   flex: none;
   border-radius: var(--radius-full);
-  background: var(--color-bg-inset);
+  background: var(--color-bg-accent-quiet);
+  color: var(--color-text-on-accent-quiet);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -347,9 +393,10 @@ button {
 
 .hero h1,
 .page-head h1 {
-  font-size: var(--type-size-2xl);
+  font-size: var(--type-size-xl);
   font-weight: 600;
-  line-height: 1.1;
+  line-height: 1.2;
+  letter-spacing: -0.4px;
 }
 
 .hero p,
@@ -460,8 +507,7 @@ button {
     filter var(--duration-fast) var(--ease-out);
 }
 .button:hover:not(:disabled) {
-  translate: 0 -1px;
-  filter: brightness(1.1);
+  filter: brightness(1.08);
 }
 .button:active:not(:disabled) {
   translate: 0 0;
@@ -476,7 +522,7 @@ button {
   color: var(--color-text-on-accent);
 }
 .button-secondary {
-  background: var(--color-bg-raised);
+  background: var(--color-bg-inset);
   border-color: var(--color-border-default);
 }
 .button-ghost {
@@ -491,8 +537,8 @@ button {
 .button-danger {
   height: 44px;
   padding: 0 22px;
-  background: var(--color-status-sharing);
-  color: var(--color-text-on-accent);
+  background: var(--color-bg-danger);
+  color: var(--color-text-on-danger);
   font-size: var(--type-size-base);
 }
 .button:disabled {
@@ -530,7 +576,7 @@ button {
   padding: 22px var(--space-lg);
   border-radius: var(--radius-md);
   background: var(--color-bg-surface);
-  border: 1px solid var(--color-border-subtle);
+  border: 1px solid var(--color-border-default);
 }
 
 .link-end {
@@ -549,7 +595,7 @@ button {
   width: 56px;
   height: 56px;
   flex: none;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--color-bg-raised);
   border: 1px solid var(--color-border-default);
   display: flex;
@@ -639,9 +685,9 @@ button {
   flex-direction: column;
   gap: var(--space-sm);
   padding: 20px 22px;
-  border-radius: var(--radius-md);
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border-default);
 }
 .card p {
   color: var(--color-text-secondary);
@@ -697,7 +743,7 @@ button {
   padding: 18px;
   border-radius: var(--radius-md);
   background: var(--color-bg-surface);
-  border: 1px solid var(--color-border-subtle);
+  border: 1px solid var(--color-border-default);
 }
 .tile-wide {
   grid-column: span 2;
@@ -765,7 +811,7 @@ button {
   padding: var(--space-lg);
   border-radius: var(--radius-md);
   background: var(--color-bg-surface);
-  border: 1px solid var(--color-border-subtle);
+  border: 1px solid var(--color-border-default);
 }
 .pair-main {
   justify-content: center;
@@ -902,7 +948,7 @@ button {
   padding: 0 18px;
   border-radius: var(--radius-md);
   background: var(--color-bg-surface);
-  border: 1px solid var(--color-border-subtle);
+  border: 1px solid var(--color-border-default);
 }
 
 .row {
@@ -913,7 +959,7 @@ button {
   padding: var(--space-sm) 0;
 }
 .row + .row {
-  border-top: 1px solid var(--color-border-subtle);
+  border-top: 1px solid var(--color-border-default);
 }
 
 .row-text {
@@ -1013,7 +1059,7 @@ button {
   padding: var(--space-base) 18px;
   border-radius: var(--radius-md);
   background: var(--color-bg-surface);
-  border: 1px solid var(--color-border-subtle);
+  border: 1px solid var(--color-border-default);
 }
 
 .step-num {
@@ -1104,7 +1150,7 @@ button {
   flex: none;
   padding: var(--space-2xl) 36px;
   background: color-mix(in srgb, var(--color-bg-surface) 60%, var(--color-bg-base));
-  border-left: 1px solid var(--color-border-subtle);
+  border-left: 1px solid var(--color-border-default);
   display: flex;
   flex-direction: column;
   gap: 22px;

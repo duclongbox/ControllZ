@@ -83,12 +83,13 @@ export function ViewerBottomBar({
               }
               appearance={active === action.id || isFullscreen ? 'active' : 'ghost'}
               aria-pressed={action.id === 'sound' ? sound : undefined}
+              showLabel
               onClick={() => onAction(action.id)}
             />
           )
         })}
       </div>
-      <IconButton icon="power" label="End session" appearance="danger" onClick={onEnd} />
+      <IconButton icon="power" label="End session" appearance="danger" showLabel onClick={onEnd} />
     </div>
   )
 }

@@ -9,7 +9,30 @@
   height: var(--size-control-lg);
   border-radius: var(--radius-full);
   backdrop-filter: blur(12px);
-  transition: background var(--duration-fast) var(--ease-out);
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+/* The label is written out only on a wide window with a mouse: a toolbar of
+ * words does not fit a phone, and a thumb wants the round target. */
+.label {
+  display: none;
+  font-size: var(--type-size-xs);
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+}
+
+@media (min-width: 1280px) and (hover: hover) {
+  .labelled {
+    width: auto;
+    gap: var(--space-xs);
+    padding: 0 var(--space-md);
+  }
+  .labelled .label {
+    display: inline;
+  }
 }
 
 .sm {
@@ -22,11 +45,16 @@
   color: var(--color-text-primary);
 }
 .ghost:active:not(:disabled) {
-  background: var(--color-bg-raised);
+  background: var(--color-bg-highest);
+}
+@media (hover: hover) {
+  .ghost:hover:not(:disabled) {
+    background: var(--color-bg-highest);
+  }
 }
 
 .active {
-  background: var(--color-bg-raised);
+  background: var(--color-bg-highest);
   color: var(--color-text-accent);
 }
 
@@ -40,13 +68,13 @@
 
 .danger {
   background: var(--color-bg-danger);
-  color: var(--color-text-on-accent);
+  color: var(--color-text-on-danger);
 }
 .danger:active:not(:disabled) {
   background: var(--color-bg-danger-pressed);
 }
 
 .button:disabled {
-  background: rgb(0 0 0 / 0.3);
+  background: var(--scrim-control);
   color: var(--color-text-disabled);
 }

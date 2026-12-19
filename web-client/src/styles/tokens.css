@@ -1,51 +1,67 @@
 /* Design tokens — the single source of colour, spacing, radius and type.
  *
- * These names mirror the Figma variable collections one-for-one, and every
- * Figma variable carries its var() name as its code syntax, so Dev Mode emits
- * exactly these identifiers. See docs/ui-spec.md §6.
+ * The values are the "Calm Dark Utility" system from the Stitch design
+ * (docs/ui-spec.md §6): deep midnight-teal surfaces stepped by tone, one
+ * seafoam accent, and semantic colour kept for connection state, permissions
+ * and destructive actions. Dark only. The desktop host window imports this
+ * same file, so both ends of the product are one design.
  *
  * Nothing outside this file should contain a raw hex value. */
 
 :root {
-  /* ---- surface ---- */
+  /* ---- surface: hierarchy is tonal stepping, not shadow ---- */
   --color-bg-stage: #000000; /* behind the video, always */
-  --color-bg-base: #0a0b0d;
-  --color-bg-surface: #101216;
-  --color-bg-raised: #171a20;
-  --color-bg-inset: #242830;
-  --color-bg-accent: #c8f53c;
-  --color-bg-accent-pressed: #b2de2a;
-  --color-bg-danger: #ff5d47;
-  --color-bg-danger-pressed: #e64a35;
+  --color-bg-dim: #09131a;
+  --color-bg-base: #0d1922;
+  --color-bg-surface: #12212b;
+  --color-bg-raised: #172834;
+  --color-bg-inset: #1f3342;
+  --color-bg-highest: #284052;
+  --color-bg-accent: #72d6d8;
+  --color-bg-accent-pressed: #a8cdce;
+  --color-bg-accent-container: #38a3a5;
+  --color-bg-accent-quiet: #1e424a;
+  --color-bg-danger: #93000a;
+  --color-bg-danger-pressed: #7a0008;
+  --color-bg-success-quiet: #064e3b;
+  --color-bg-warn-quiet: #451a03;
 
   /* ---- text ---- */
-  --color-text-primary: #f3f5f7;
-  --color-text-secondary: #a2a9b4;
-  --color-text-tertiary: #8a929e;
-  --color-text-disabled: #4e555f;
-  --color-text-on-accent: #10140a;
-  --color-text-accent: #c8f53c;
-  --color-text-success: #5be0ab;
-  --color-text-warn: #ffc15e;
-  --color-text-danger: #ff8573;
+  --color-text-primary: #e4edf2;
+  --color-text-secondary: #b6c9d4;
+  --color-text-tertiary: #8ea6b5;
+  --color-text-disabled: #55707f;
+  --color-text-on-accent: #003738;
+  --color-text-on-accent-container: #002b2c;
+  --color-text-on-accent-quiet: #c4eaea;
+  --color-text-on-danger: #ffdad6;
+  --color-text-accent: #72d6d8;
+  --color-text-success: #34d399;
+  --color-text-warn: #fbbf24;
+  --color-text-danger: #ffb4ab;
 
-  /* ---- border ---- */
-  --color-border-subtle: #242830;
-  --color-border-default: #323743;
-  --color-border-strong: #4a5160;
-  --color-border-accent: #c8f53c;
+  /* ---- border: 1px hairlines carry the edges ---- */
+  --color-border-subtle: #213646;
+  --color-border-default: #2c4354;
+  --color-border-strong: #7e98a8;
+  --color-border-accent: #72d6d8;
 
   /* ---- connection status — the only semantic colour ---- */
-  --color-status-live: #c8f53c;
-  --color-status-connecting: #6ea8ff;
-  --color-status-degraded: #f5a524;
-  --color-status-relayed: #b285f5;
-  --color-status-offline: #4e555f;
-  --color-status-error: #ff5d47;
+  --color-status-live: #34d399;
+  --color-status-connecting: #72d6d8;
+  --color-status-degraded: #fbbf24;
+  --color-status-relayed: #c3a6f2;
+  --color-status-offline: #7e98a8;
+  --color-status-error: #ff8a7a;
   /* the host only: this computer's screen is being watched right now */
-  --color-status-sharing: #ff5d47;
+  --color-status-sharing: #ffb691;
 
-  /* ---- spacing ---- */
+  /* ---- atmosphere: one still glow behind app pages, never over the stage ---- */
+  --glow-page:
+    radial-gradient(60% 50% at 100% 0%, rgb(0 105 107 / 0.22), transparent 70%),
+    radial-gradient(50% 45% at 0% 100%, rgb(56 163 165 / 0.1), transparent 70%);
+
+  /* ---- spacing: a strict 4 / 8 step ---- */
   --space-2xs: 2px;
   --space-xs: 4px;
   --space-sm: 8px;
@@ -56,12 +72,12 @@
   --space-2xl: 48px;
   --space-3xl: 64px;
 
-  /* ---- radius ---- */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 20px;
-  --radius-full: 999px;
+  /* ---- radius: crisp and understated ---- */
+  --radius-sm: 4px; /* badges, chips */
+  --radius-md: 8px; /* buttons, inputs */
+  --radius-lg: 12px; /* cards, sidebar items */
+  --radius-xl: 16px; /* panels, dialogs */
+  --radius-full: 9999px; /* status pills, floating session bars */
 
   /* ---- size — nothing interactive goes below touch-min ---- */
   --size-touch-min: 44px;
@@ -70,36 +86,39 @@
   --size-icon-sm: 16px;
   --size-icon-md: 20px;
   --size-icon-lg: 24px;
+  --size-page-max: 1024px;
 
-  /* ---- type ---- */
-  --font-display: 'Space Grotesk', 'Inter', ui-sans-serif, system-ui, sans-serif;
-  --font-ui: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  /* ---- type: bundled with the app (see main.tsx), never fetched ---- */
+  --font-display: 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  --font-ui: 'Commissioner', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Source Code Pro', ui-monospace, 'SF Mono', Menlo, monospace;
 
   --type-size-2xs: 11px;
   --type-size-xs: 12px;
-  --type-size-sm: 13px;
+  --type-size-sm: 14px;
   --type-size-base: 15px;
-  --type-size-md: 17px;
-  --type-size-lg: 20px;
-  --type-size-xl: 26px;
+  --type-size-md: 18px;
+  --type-size-lg: 22px;
+  --type-size-xl: 28px;
   --type-size-2xl: 34px;
   --type-size-3xl: 44px;
 
-  /* ---- elevation ---- */
+  /* ---- elevation: shadow is for things floating over the live screen ---- */
   --shadow-popover: 0 4px 16px rgb(0 0 0 / 0.5);
   --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.45);
   --shadow-sheet: 0 -8px 32px rgb(0 0 0 / 0.55);
 
   /* ---- scrims: chrome sits on these so it stays legible over any frame ---- */
-  --scrim-control: rgb(0 0 0 / 0.5);
+  --scrim-control: rgb(9 19 26 / 0.72);
   --scrim-chrome-top: linear-gradient(to bottom, rgb(0 0 0 / 0.78), rgb(0 0 0 / 0));
   --scrim-chrome-bottom: linear-gradient(to top, rgb(0 0 0 / 0.78), rgb(0 0 0 / 0));
 
-  /* ---- motion ---- */
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* ---- motion: only to explain what is happening ---- */
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --ease-spring: cubic-bezier(0.2, 0.9, 0.3, 1.2);
-  --duration-fast: 120ms;
-  --duration-base: 200ms;
+  --duration-fast: 120ms; /* a state changing */
+  --duration-base: 200ms; /* controls arriving */
+  --duration-hide: 240ms; /* controls leaving */
   --duration-enter: 600ms;
 }

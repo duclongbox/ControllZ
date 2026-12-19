@@ -23,7 +23,7 @@
 .phone {
   width: 96px;
   height: 64px;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   border: 2px solid var(--color-bg-accent);
   position: relative;
   flex: none;
@@ -55,7 +55,7 @@
   position: absolute;
   inset: 0;
   z-index: 30;
-  background: rgb(0 0 0 / 0.72);
+  background: var(--scrim-control);
 }
 
 .sheet {

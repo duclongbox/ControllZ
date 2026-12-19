@@ -2,20 +2,21 @@
   display: flex;
   gap: var(--space-xs);
   padding: var(--space-xs);
-  border-radius: 12px;
-  background: var(--color-bg-inset);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-default);
 }
 
 .floating {
-  background: rgb(0 0 0 / 0.62);
-  backdrop-filter: blur(14px);
+  background: var(--color-bg-inset);
+  box-shadow: var(--shadow-overlay);
 }
 
 .segment {
   flex: 1;
   min-width: 96px;
   height: 40px;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -28,6 +29,6 @@
 }
 
 .selected {
-  background: var(--color-bg-raised);
-  color: var(--color-text-primary);
+  background: var(--color-bg-highest);
+  color: var(--color-text-accent);
 }

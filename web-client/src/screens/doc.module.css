@@ -6,7 +6,7 @@
   position: absolute;
   inset: 0;
   overflow-y: auto;
-  background: var(--color-bg-base);
+  background: var(--glow-page), var(--color-bg-base);
 }
 
 .inner {

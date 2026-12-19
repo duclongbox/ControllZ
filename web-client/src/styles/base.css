@@ -1,7 +1,5 @@
 /* Reset + document-level defaults. Everything visual comes from tokens.css. */
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap');
-
 *,
 *::before,
 *::after {
@@ -16,7 +14,9 @@ body,
 
 body {
   margin: 0;
-  background: var(--color-bg-base);
+  /* One still glow behind every app page. The viewer paints black over it. */
+  background: var(--glow-page), var(--color-bg-base);
+  background-attachment: fixed;
   color: var(--color-text-primary);
   font-family: var(--font-ui);
   font-size: var(--type-size-base);

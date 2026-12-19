@@ -1,8 +1,9 @@
 # RemoteHost
 
-Phone-to-desktop remote control. The phone (PWA in the browser) receives a
-WebRTC video stream of the desktop screen and sends touch input back over a
-WebRTC DataChannel. The backend only brokers session setup — video and input
+Remote control of a desktop from any browser — a phone, a tablet or another
+computer. The client (a PWA in the browser, called the "phone" in the protocol
+whatever the device is) receives a WebRTC video stream of the desktop screen
+and sends touch, mouse and keyboard input back over WebRTC DataChannels. The backend only brokers session setup — video and input
 never touch our servers once a session is established.
 
 - Architecture and message catalog: [`docs/system-design.md`](docs/system-design.md)
