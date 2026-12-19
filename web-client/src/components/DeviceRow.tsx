@@ -1,41 +1,56 @@
 import { cn } from '../lib/cn'
+import { Button } from './Button'
 import { Icon } from './Icon'
 import styles from './DeviceRow.module.css'
 
 /**
- * One paired desktop in the device list.
+ * One computer in the list, as a card.
  *
- * An offline row still navigates rather than being disabled — the next screen
- * explains why it cannot connect, which is more useful than a dead row.
+ * The top of the card opens the computer's page; the footer repeats that as
+ * "Details" and, when given `onStart`, offers the session directly. An offline
+ * card still does both rather than being disabled — the next screen explains
+ * why it cannot connect, which is more useful than a dead card.
  */
 export function DeviceRow({
   name,
   meta,
   presence,
   onClick,
+  onStart,
 }: {
   name: string
   meta: string
   presence: 'online' | 'offline'
   onClick: () => void
+  /** Go straight to the session. Without it the card only opens the detail. */
+  onStart?: () => void
 }) {
+  const offline = presence === 'offline'
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(styles.row, presence === 'offline' && styles.offline)}
-    >
-      <span className={styles.avatar}>
-        <Icon name="monitor" size={22} />
-      </span>
-      <span className={styles.text}>
-        <span className={styles.name}>{name}</span>
-        <span className={styles.meta}>
-          <span className={styles.dot} />
+    <article className={cn(styles.card, offline && styles.offline)}>
+      <button type="button" onClick={onClick} className={styles.main}>
+        <span className={styles.top}>
+          <span className={styles.avatar}>
+            <Icon name="monitor" size={22} />
+          </span>
+          <span className={styles.badge}>
+            <span className={styles.dot} />
+            {offline ? 'Offline' : 'Online'}
+          </span>
+        </span>
+        <span className={styles.text}>
+          <span className={styles.name}>{name}</span>
           <span className={styles.metaText}>{meta}</span>
         </span>
-      </span>
-      <Icon name="chevron-right" size={20} className={styles.chevron} />
-    </button>
+      </button>
+      <div className={styles.footer}>
+        {/* Hidden from assistive tech: the button above is the same action
+         * and already carries the computer's name. */}
+        <button type="button" className={styles.details} onClick={onClick} aria-hidden tabIndex={-1}>
+          Details
+        </button>
+        {onStart ? <Button label="Start session" onClick={onStart} /> : null}
+      </div>
+    </article>
   )
 }

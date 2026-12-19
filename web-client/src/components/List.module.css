@@ -1,7 +1,7 @@
 .group {
   border-radius: var(--radius-lg);
   overflow: hidden;
-  border: 1px solid var(--color-border-subtle);
+  border: 1px solid var(--color-border-default);
   flex: none;
 }
 
@@ -13,16 +13,22 @@
   width: 100%;
   min-height: 56px;
   padding: var(--space-md) var(--space-base);
-  background: var(--color-bg-surface);
+  background: var(--color-bg-raised);
   text-align: left;
+  transition: background var(--duration-fast) var(--ease-out);
 }
 
 .row + .row {
-  border-top: 1px solid var(--color-border-subtle);
+  border-top: 1px solid var(--color-border-default);
 }
 
 button.row:active {
-  background: var(--color-bg-raised);
+  background: var(--color-bg-inset);
+}
+@media (hover: hover) {
+  button.row:hover {
+    background: var(--color-bg-inset);
+  }
 }
 
 .text {
@@ -59,7 +65,7 @@ button.row:active {
 .value {
   font-size: var(--type-size-sm);
   line-height: 20px;
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
   white-space: nowrap;
 }
 

@@ -1,7 +1,10 @@
-# Project: [App Name] — Phone-to-Desktop Remote Control
+# Project: [App Name] — Remote Desktop Control from Any Browser
 
 ## What this is
-A P2P-first remote desktop control app. The phone (PWA/browser) receives a
+A P2P-first remote desktop control app. The client is a browser — a phone,
+a tablet or another computer, all first-class (touch, mouse and physical
+keyboard). The protocol and the code call this side the "phone" whatever the
+device is. The phone (PWA/browser) receives a
 WebRTC video stream of the desktop screen, plus the desktop's system audio
 as an Opus track, and sends touch input back over a WebRTC DataChannel. The
 backend only brokers session setup (pairing, discovery, SDP/ICE exchange) —
@@ -11,7 +14,8 @@ established.
 Full system design: see /docs/system-design.md.
 
 ## Repo layout & stack
-- `web-client/`       — PWA phone client. **React + TypeScript**, Vite.
+- `web-client/`       — PWA browser client (phone and desktop browsers).
+                         **React + TypeScript**, Vite.
                          Receives the video track, renders it, captures
                          touch input.
 - `signaling-server/` — **Java + Spring Boot**. WebSocket signaling,

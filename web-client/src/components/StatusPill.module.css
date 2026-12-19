@@ -1,13 +1,18 @@
+/* A status badge: hairline chip, small square dot, mono label. The dot is the
+ * only place the status colour appears. */
 .pill {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 12px 6px 10px;
-  border-radius: var(--radius-full);
-  background: rgb(0 0 0 / 0.55);
+  gap: 6px;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-sm);
+  background: var(--scrim-control);
+  border: 1px solid var(--color-border-default);
   backdrop-filter: blur(12px);
-  font-size: var(--type-size-sm);
+  font-family: var(--font-mono);
+  font-size: var(--type-size-xs);
   font-weight: 500;
+  line-height: 16px;
   color: var(--color-text-primary);
   white-space: nowrap;
   flex: none;
@@ -15,15 +20,17 @@
 
 /* On an opaque surface the scrim reads as a smudge; use a real surface. */
 .solid {
-  background: var(--color-bg-raised);
+  background: var(--color-bg-surface);
+  backdrop-filter: none;
 }
 
 .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-full);
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
   flex: none;
   background: var(--dot);
+  transition: background var(--duration-fast) var(--ease-out);
 }
 
 .live { --dot: var(--color-status-live); }

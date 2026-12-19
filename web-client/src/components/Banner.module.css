@@ -3,8 +3,10 @@
   gap: var(--space-md);
   padding: var(--space-base) var(--space-base);
   border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--tone) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
+  /* Opaque: a banner can sit over the live screen, where a tint would let
+   * the desktop's own text show through its words. */
+  background: color-mix(in srgb, var(--tone) 10%, var(--color-bg-raised));
+  border: 1px solid color-mix(in srgb, var(--tone) 40%, var(--color-border-default));
 }
 
 .info { --tone: var(--color-status-connecting); }
@@ -27,7 +29,7 @@
 
 .title {
   font-size: var(--type-size-base);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 20px;
   color: var(--color-text-primary);
 }

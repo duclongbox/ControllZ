@@ -1,7 +1,7 @@
 .scrim {
   position: fixed;
   inset: 0;
-  background: rgb(0 0 0 / 0.62);
+  background: var(--scrim-control);
   backdrop-filter: blur(2px);
   z-index: 40;
   animation: fade 140ms ease-out;

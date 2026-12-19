@@ -14,16 +14,16 @@
   flex: 1;
   min-width: 0;
   height: 60px;
-  border-radius: 12px;
-  background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border-default);
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--type-size-lg);
-  font-weight: 500;
+  font-weight: 600;
   color: var(--color-text-primary);
   transition: border-color var(--duration-fast) var(--ease-out);
 }

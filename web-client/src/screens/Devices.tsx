@@ -49,18 +49,39 @@ export function Devices({ devices }: { devices?: readonly Device[] }) {
         ) : undefined
       }
     >
-      <div className={cn(styles.header, 'rise')}>
-        <h1 className={styles.title}>Your computers</h1>
-        {/* Shown even when the list is empty: settings and the install guide
-         * are the only things a phone with no pairings can usefully do. */}
+      {/* The app's own bar. Shown even when the list is empty: settings and
+       * the install guide are the only things a device with no computers can
+       * usefully do. */}
+      <header className={styles.appBar}>
+        <span className={styles.brand}>
+          <span className={styles.brandMark}>
+            <Icon name="monitor" size={18} />
+          </span>
+          RemoteHost
+        </span>
         <button
           type="button"
           className={styles.iconAction}
           aria-label="Settings"
           onClick={() => navigate('/settings')}
         >
-          <Icon name="settings" size={20} />
+          <Icon name="settings" size={18} />
+          <span className={styles.iconActionLabel} aria-hidden>
+            Settings
+          </span>
         </button>
+      </header>
+
+      <div className={cn(styles.header, 'rise')}>
+        <h1 className={styles.title}>Your computers</h1>
+        {empty ? null : (
+          <Button
+            label="Add another computer"
+            icon="plus"
+            variant="secondary"
+            onClick={() => navigate('/install')}
+          />
+        )}
       </div>
 
       {empty ? (
@@ -72,7 +93,7 @@ export function Devices({ devices }: { devices?: readonly Device[] }) {
           <Spacer />
         </>
       ) : (
-        <div className={styles.columns}>
+        <>
           <div className={cn(styles.list, 'rise')}>
             {list.map((device) => (
               <DeviceRow
@@ -81,32 +102,29 @@ export function Devices({ devices }: { devices?: readonly Device[] }) {
                 meta={metaFor(device)}
                 presence={device.presence}
                 onClick={() => navigate(`/device/${device.id}`)}
+                onStart={() => navigate(`/session/${device.id}`)}
               />
             ))}
           </div>
-          {/* The other ways to get a computer onto this list, beside it when
-            * there is room and under it when there is not. */}
+          {/* The other way to get a computer onto this list. */}
           <aside className={cn(styles.side, 'rise')}>
-            <h2 className={styles.sideTitle}>Have a code?</h2>
-            <p className={styles.note}>
-              Type the eight characters shown in RemoteHost on the computer. A code works once and
-              lasts five minutes.
-            </p>
+            <span className={styles.sideIcon}>
+              <Icon name="keyboard" size={22} />
+            </span>
+            <div className={styles.sideText}>
+              <h2 className={styles.sideTitle}>Have a code?</h2>
+              <p className={styles.note}>
+                Type the eight characters shown in RemoteHost on the computer. A code works once
+                and lasts five minutes.
+              </p>
+            </div>
             <Button
               label="Enter a pairing code"
               variant="secondary"
-              full
               onClick={() => navigate('/pair/code')}
             />
-            <Button
-              label="Add another computer"
-              variant="ghost"
-              icon="plus"
-              full
-              onClick={() => navigate('/install')}
-            />
           </aside>
-        </div>
+        </>
       )}
     </Screen>
   )

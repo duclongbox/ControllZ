@@ -3,13 +3,14 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-sm);
-  min-height: var(--size-control-lg);
-  padding: 0 var(--space-lg);
+  min-height: var(--size-control-md);
+  padding: 0 var(--space-base);
   border-radius: var(--radius-md);
   border: 1px solid transparent;
   font-family: var(--font-ui);
-  font-size: var(--type-size-base);
+  font-size: var(--type-size-sm);
   font-weight: 600;
+  letter-spacing: 0.1px;
   line-height: 20px;
   white-space: nowrap;
   transition:
@@ -22,8 +23,7 @@
 /* A small lift on hover — pointer devices only, so a tap never sticks it. */
 @media (hover: hover) {
   .button:hover:not(:disabled) {
-    translate: 0 -1px;
-    filter: brightness(1.1);
+    filter: brightness(1.08);
   }
 }
 
@@ -42,12 +42,12 @@
 }
 
 .secondary {
-  background: var(--color-bg-raised);
+  background: var(--color-bg-inset);
   color: var(--color-text-primary);
   border-color: var(--color-border-default);
 }
 .secondary:active:not(:disabled) {
-  background: var(--color-bg-inset);
+  background: var(--color-bg-highest);
   border-color: var(--color-border-strong);
 }
 
@@ -62,7 +62,7 @@
 
 .danger {
   background: var(--color-bg-danger);
-  color: var(--color-text-on-accent);
+  color: var(--color-text-on-danger);
 }
 .danger:active:not(:disabled) {
   background: var(--color-bg-danger-pressed);

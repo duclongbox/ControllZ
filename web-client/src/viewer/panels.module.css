@@ -6,9 +6,10 @@
   right: 0;
   bottom: 0;
   width: min(320px, 42%);
-  background: color-mix(in srgb, var(--color-bg-base) 94%, transparent);
-  backdrop-filter: blur(24px);
-  border-left: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+  border-left: 1px solid var(--color-border-default);
+  box-shadow: var(--shadow-overlay);
+  animation: panelIn var(--duration-base) var(--ease-out) both;
   padding:
     calc(env(safe-area-inset-top) + var(--space-lg))
     calc(env(safe-area-inset-right) + var(--space-lg))
@@ -79,6 +80,13 @@
   color: var(--color-text-secondary);
 }
 
+@keyframes panelIn {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+
 /* ---- stats overlay: a card, not a panel — it must not cover the frame ---- */
 .stats {
   position: absolute;
@@ -87,10 +95,10 @@
   width: 296px;
   max-width: calc(100% - var(--space-2xl));
   padding: var(--space-base);
-  border-radius: var(--radius-xl);
-  background: rgb(0 0 0 / 0.72);
-  backdrop-filter: blur(20px);
-  border: 1px solid rgb(255 255 255 / 0.09);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-inset);
+  box-shadow: var(--shadow-overlay);
+  border: 1px solid var(--color-border-default);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -125,7 +133,7 @@
 
 .rule {
   height: 1px;
-  background: rgb(255 255 255 / 0.09);
+  background: var(--color-border-default);
 }
 
 .statsRows {
@@ -192,9 +200,9 @@
     calc(env(safe-area-inset-right) + var(--space-lg))
     var(--space-md)
     calc(env(safe-area-inset-left) + var(--space-lg));
-  background: var(--color-bg-base);
-  border-top: 1px solid var(--color-border-subtle);
-  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-inset);
+  border-top: 1px solid var(--color-border-default);
+  border-bottom: 1px solid var(--color-border-default);
   overflow-x: auto;
   scrollbar-width: none;
   pointer-events: auto;
